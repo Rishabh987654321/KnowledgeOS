@@ -2,7 +2,11 @@
 name = "knowledgeos-common"
 version = "0.1.0"
 requires-python = ">=3.14,<3.15"
-dependencies = ["pydantic>=2.14", "pydantic-settings>=2.16"]
+dependencies = [
+    "aiobotocore>=3.11",
+    "pydantic>=2.14",
+    "pydantic-settings>=2.16",
+]
 
 [build-system]
 requires = ["hatchling"]

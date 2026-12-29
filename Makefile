@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup db migrate dev api-types lint format types test test-py test-web test-e2e build check cf-build
+.PHONY: help setup services migrate dev api-types lint format types test test-py test-web test-e2e build check cf-build
 
 PY := .venv/bin
 WEB := npm --prefix apps/web
@@ -13,10 +13,11 @@ setup: ## Install everything and create .env
 	$(WEB) ci
 	cd apps/web && npx playwright install chromium
 
-db: ## Start PostgreSQL and wait until it is ready
-	docker compose up -d --wait db
+services: ## Start PostgreSQL and file storage, and wait until they are ready
+	docker compose up -d --wait
+	$(PY)/python scripts/setup_storage.py
 
-migrate: db ## Apply migrations
+migrate: services ## Apply migrations
 	$(PY)/alembic -c apps/api/alembic.ini upgrade head
 
 dev: migrate ## Start database, API, worker and web
@@ -43,13 +44,13 @@ types: ## mypy, tsc, and that the web app's API types are current
 
 test: test-py test-web ## Python and web unit tests
 
-test-py: db
+test-py: services
 	$(PY)/pytest
 
 test-web:
 	$(WEB) test
 
-test-e2e: db ## Browser tests with their own servers and test database
+test-e2e: services ## Browser tests with their own servers and test database
 	$(WEB) run test:e2e
 
 build: ## Production build of the web app
