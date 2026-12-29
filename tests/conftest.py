@@ -1,0 +1,80 @@
+"""Tests use the knowledgeos_test database, never the development one."""
+
+import os
+import subprocess
+import sys
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+
+import pytest
+from dotenv import dotenv_values
+from knowledgeos_db import create_engine
+from sqlalchemy import make_url
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+ROOT = Path(__file__).resolve().parent.parent
+TEST_DATABASE = "knowledgeos_test"
+URL_NAMES = ("DATABASE_URL", "WORKER_DATABASE_URL", "MIGRATION_DATABASE_URL")
+
+
+@pytest.fixture(scope="session")
+def database_urls() -> dict[str, str]:
+    values = {**dotenv_values(ROOT / ".env"), **os.environ}
+    urls = {}
+    for name in URL_NAMES:
+        value = values.get(name)
+        assert value, f"{name} is missing: run make setup"
+        url = make_url(value).set(database=TEST_DATABASE)
+        urls[name] = url.render_as_string(hide_password=False)
+    return urls
+
+
+def alembic(urls: dict[str, str], *args: str) -> None:
+    subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "alembic", "-c", "apps/api/alembic.ini", *args],
+        cwd=ROOT,
+        env={**os.environ, **urls},
+        check=True,
+        timeout=60,
+    )
+
+
+@pytest.fixture(scope="session")
+def migrated(database_urls: dict[str, str]) -> Iterator[dict[str, str]]:
+    """Also proves that every migration can be undone and applied again."""
+    alembic(database_urls, "upgrade", "head")
+    alembic(database_urls, "downgrade", "base")
+    alembic(database_urls, "upgrade", "head")
+    yield database_urls
+
+
+async def _engine(url: str) -> AsyncIterator[AsyncEngine]:
+    # One connection, so every session in a test reuses the same one.
+    engine = create_engine(url, pool_size=1)
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def app_engine(migrated: dict[str, str]) -> AsyncIterator[AsyncEngine]:
+    async for engine in _engine(migrated["DATABASE_URL"]):
+        yield engine
+
+
+@pytest.fixture
+async def worker_engine(migrated: dict[str, str]) -> AsyncIterator[AsyncEngine]:
+    async for engine in _engine(migrated["WORKER_DATABASE_URL"]):
+        yield engine
+
+
+@pytest.fixture
+async def owner_engine(migrated: dict[str, str]) -> AsyncIterator[AsyncEngine]:
+    async for engine in _engine(migrated["MIGRATION_DATABASE_URL"]):
+        yield engine
+
+
+@pytest.fixture
+def role_engine(request: pytest.FixtureRequest) -> AsyncEngine:
+    """The engine named by an indirect parameter, resolved before the test's loop is running."""
+    engine: AsyncEngine = request.getfixturevalue(request.param)
+    return engine

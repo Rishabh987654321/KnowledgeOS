@@ -1,0 +1,55 @@
+.DEFAULT_GOAL := help
+.PHONY: help setup db migrate dev lint format types test test-py test-web test-e2e build check cf-build
+
+PY := .venv/bin
+WEB := npm --prefix apps/web
+
+help: ## Show this list
+	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 12
+
+setup: ## Install everything and create .env
+	uv sync --locked
+	$(PY)/python scripts/setup_env.py
+	$(WEB) ci
+	cd apps/web && npx playwright install chromium
+
+db: ## Start PostgreSQL and wait until it is ready
+	docker compose up -d --wait db
+
+migrate: db ## Apply migrations
+	$(PY)/alembic -c apps/api/alembic.ini upgrade head
+
+dev: migrate ## Start database, API, worker and web
+	./scripts/dev.sh
+
+lint: ## Ruff and ESLint
+	$(PY)/ruff check .
+	$(PY)/ruff format --check .
+	$(WEB) run lint
+
+format: ## Fix Python formatting and import order
+	$(PY)/ruff check --fix .
+	$(PY)/ruff format .
+
+types: ## mypy and tsc
+	$(PY)/mypy
+	$(WEB) run types
+
+test: test-py test-web ## Python and web unit tests
+
+test-py: db
+	$(PY)/pytest
+
+test-web:
+	$(WEB) test
+
+test-e2e: migrate ## Browser test against the running stack
+	$(WEB) run test:e2e
+
+build: ## Production build of the web app
+	$(WEB) run build
+
+cf-build: ## Build the web app for Cloudflare Workers
+	$(WEB) run cf:build
+
+check: lint types test ## Everything needed before a task is done

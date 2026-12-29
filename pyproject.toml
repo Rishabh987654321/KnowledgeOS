@@ -1,0 +1,48 @@
+[project]
+name = "knowledgeos"
+version = "0.1.0"
+requires-python = ">=3.14,<3.15"
+dependencies = ["knowledgeos-api", "knowledgeos-worker", "knowledgeos-common", "knowledgeos-db", "knowledgeos-rag"]
+
+[dependency-groups]
+dev = [
+  "httpx>=0.29",
+  "mypy>=2.5",
+  "pytest>=9.2",
+  "pytest-asyncio>=1.5",
+  "ruff>=0.17",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["apps/api", "apps/worker", "packages/*"]
+
+[tool.uv.sources]
+knowledgeos-api = { workspace = true }
+knowledgeos-worker = { workspace = true }
+knowledgeos-common = { workspace = true }
+knowledgeos-db = { workspace = true }
+knowledgeos-rag = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib --strict-markers"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["apps/web"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+strict = true
+packages = ["app", "worker", "knowledgeos_common", "knowledgeos_db", "knowledgeos_rag"]

@@ -1,0 +1,95 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Dark is the default. Put class="light" on <html> for the light theme. */
+@custom-variant dark (&:not(:where(.light, .light *)));
+
+/* Tokens from docs/Design.md */
+:root {
+  color-scheme: dark;
+  --background: #0a0a0a;
+  --surface: #121212;
+  --surface-active: #222222;
+  --border: #2a2a2a;
+  --border-control: #6b6b6b;
+  --text: #f2f2f2;
+  --text-muted: #a3a3a3;
+  --evidence: #e8b84a;
+  --success: #5cc98b;
+  --danger: #f2777a;
+  --radius: 8px;
+}
+
+.light {
+  color-scheme: light;
+  --background: #ffffff;
+  --surface: #fafafa;
+  --surface-active: #efefef;
+  --border: #e2e2e2;
+  --border-control: #8a8a8a;
+  --text: #141414;
+  --text-muted: #5c5c5c;
+  --evidence: #8a5a00;
+  --success: #1b7a48;
+  --danger: #b3261e;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-active: var(--surface-active);
+  --color-border: var(--border);
+  --color-border-control: var(--border-control);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-evidence: var(--evidence); /* citations and source highlights only */
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+
+  /* The names shadcn/ui components expect */
+  --color-foreground: var(--text);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--text);
+  --color-primary-foreground: var(--background);
+  --color-secondary: var(--surface-active);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--surface-active);
+  --color-muted-foreground: var(--text-muted);
+  --color-accent: var(--surface-active);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--danger);
+  --color-input: var(--border-control);
+  --color-ring: var(--text-muted);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px; /* controls */
+  --radius-xl: 12px; /* cards */
+  --radius-2xl: 16px; /* composer */
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-sm text-text;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
