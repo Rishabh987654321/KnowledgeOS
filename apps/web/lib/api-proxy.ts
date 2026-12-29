@@ -1,6 +1,6 @@
 /**
  * The only way the browser reaches the API. Forwards to one fixed origin, with allowed headers
- * only, and streams both ways. Phase 2 adds the Authorization header from the session here.
+ * only, and streams both ways. The token comes from the session cookie, never from the browser.
  */
 const PREFIX = "/api/v1/";
 const REQUEST_HEADERS = ["accept", "accept-language", "content-type"];
@@ -31,7 +31,11 @@ function isSameOrigin(request: Request): boolean {
   return new URL(origin).host === host;
 }
 
-export async function proxyToApi(request: Request, apiBaseUrl: string): Promise<Response> {
+export async function proxyToApi(
+  request: Request,
+  apiBaseUrl: string,
+  getToken: () => Promise<string | null> = async () => null,
+): Promise<Response> {
   const hasBody = !SAFE_METHODS.has(request.method);
   if (hasBody && !isSameOrigin(request)) {
     return errorResponse(403, "origin_not_allowed", "This request came from another site");
@@ -46,9 +50,13 @@ export async function proxyToApi(request: Request, apiBaseUrl: string): Promise<
     return errorResponse(404, "not_found", "Not found");
   }
 
+  const forwarded = pick(request.headers, REQUEST_HEADERS);
+  const token = await getToken();
+  if (token) forwarded.set("authorization", `Bearer ${token}`);
+
   const init: RequestInit & { duplex?: "half" } = {
     method: request.method,
-    headers: pick(request.headers, REQUEST_HEADERS),
+    headers: forwarded,
     redirect: "manual",
     cache: "no-store",
     signal: request.signal,

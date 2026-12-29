@@ -47,6 +47,17 @@ describe("proxyToApi", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("sends the session's token, not one supplied by the browser", async () => {
+    let seen: string | undefined;
+    const base = await api((req, res) => {
+      seen = req.headers.authorization;
+      res.end("{}");
+    });
+    const headers = { authorization: "Bearer forged" };
+    await proxyToApi(new Request(`${WEB}/api/v1/x`, { headers }), base, async () => "real");
+    expect(seen).toBe("Bearer real");
+  });
+
   it("passes API errors through with their status and body", async () => {
     const base = await api((_, res) => {
       res.writeHead(429, { "retry-after": "7", "content-type": "application/json" });

@@ -1,24 +1,63 @@
 import { defineConfig, devices } from "@playwright/test";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 
-// Starts the API and web app, or reuses them locally if `make dev` is already running.
-const reuseExistingServer = !process.env.CI;
+// Its own ports, database and login server, so it never touches development data and can run
+// next to `make dev`. The web app runs as a production build, as it does when hosted.
+const root = resolve(__dirname, "../..");
+if (existsSync(`${root}/.env`)) process.loadEnvFile(`${root}/.env`);
+
+const WEB = "http://localhost:3100";
+const API = "http://localhost:8100";
+export const AUTH = "http://localhost:8110";
+
+function testDatabase(name: string): string {
+  const url = process.env[name];
+  if (!url) throw new Error(`${name} is missing: run make setup`);
+  return url.replace(/\/knowledgeos$/, "/knowledgeos_test");
+}
+
+const server = { reuseExistingServer: false, timeout: 120_000 };
 
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
-  use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3000", trace: "retain-on-failure" },
+  fullyParallel: true,
+  workers: 3,
+  use: { ...devices["Desktop Chrome"], baseURL: WEB, trace: "retain-on-failure" },
   webServer: [
     {
-      command: ".venv/bin/uvicorn app.main:create_app --factory --port 8000",
-      cwd: "../..",
-      url: "http://localhost:8000/api/v1/health/ready",
-      reuseExistingServer,
+      ...server,
+      command: "node e2e/fake-auth.mjs",
+      url: `${AUTH}/auth/v1/.well-known/jwks.json`,
+      env: { FAKE_AUTH_PORT: new URL(AUTH).port },
     },
     {
-      command: "node_modules/.bin/next dev --port 3000",
-      url: "http://localhost:3000",
-      env: { API_INTERNAL_URL: "http://localhost:8000" },
-      reuseExistingServer,
+      ...server,
+      cwd: root,
+      command:
+        ".venv/bin/alembic -c apps/api/alembic.ini upgrade head && " +
+        "exec .venv/bin/uvicorn app.main:create_app --factory --port 8100",
+      url: `${API}/api/v1/health/ready`,
+      env: {
+        APP_ENV: "test",
+        DATABASE_URL: testDatabase("DATABASE_URL"),
+        MIGRATION_DATABASE_URL: testDatabase("MIGRATION_DATABASE_URL"),
+        AUTH_ISSUER_URL: `${AUTH}/auth/v1`,
+        AUTH_JWKS_URL: `${AUTH}/auth/v1/.well-known/jwks.json`,
+        SUPABASE_PUBLISHABLE_KEY: "e2e",
+      },
+    },
+    {
+      ...server,
+      command: "node_modules/.bin/next build && exec node_modules/.bin/next start --port 3100",
+      url: WEB,
+      env: {
+        APP_URL: WEB,
+        API_INTERNAL_URL: API,
+        SUPABASE_URL: AUTH,
+        SUPABASE_PUBLISHABLE_KEY: "e2e",
+      },
     },
   ],
 });

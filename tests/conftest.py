@@ -6,11 +6,13 @@ import sys
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from dotenv import dotenv_values
 from knowledgeos_db import create_engine
-from sqlalchemy import make_url
+from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from support import Org, client_for, create_org, create_test_app
 
 ROOT = Path(__file__).resolve().parent.parent
 TEST_DATABASE = "knowledgeos_test"
@@ -78,3 +80,26 @@ def role_engine(request: pytest.FixtureRequest) -> AsyncEngine:
     """The engine named by an indirect parameter, resolved before the test's loop is running."""
     engine: AsyncEngine = request.getfixturevalue(request.param)
     return engine
+
+
+@pytest.fixture
+async def clean_database(owner_engine: AsyncEngine) -> AsyncIterator[None]:
+    yield
+    async with owner_engine.begin() as connection:
+        await connection.execute(text("TRUNCATE users, organizations CASCADE"))
+
+
+@pytest.fixture
+async def api(migrated: dict[str, str], clean_database: None) -> AsyncIterator[httpx.AsyncClient]:
+    async with client_for(create_test_app(migrated["DATABASE_URL"])) as client:
+        yield client
+
+
+@pytest.fixture
+async def acme(api: httpx.AsyncClient) -> Org:
+    return await create_org(api, "acme")
+
+
+@pytest.fixture
+async def globex(api: httpx.AsyncClient) -> Org:
+    return await create_org(api, "globex")

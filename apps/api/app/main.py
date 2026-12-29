@@ -1,15 +1,18 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 from knowledgeos_common.logging import configure_logging
 from knowledgeos_common.settings import AppEnv, ConfigError, exit_config_error
 from knowledgeos_db import create_engine, create_session_factory
 
-from app.api.v1 import health
+from app.api.v1 import account, health, workspace
 from app.core.config import ApiSettings, get_settings
 from app.core.errors import register_error_handlers
+from app.core.identity_provider import SupabaseIdentityProvider
 from app.core.middleware import RequestContextMiddleware
+from app.core.tokens import TokenVerifier, fetch_keys_from
 
 
 def create_app(settings: ApiSettings | None = None) -> FastAPI:
@@ -19,10 +22,12 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         exit_config_error(exc)
     configure_logging(settings.log_level)
     engine = create_engine(settings.database_url.get_secret_value())
+    http = httpx.AsyncClient(timeout=5)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
+        await http.aclose()
         await engine.dispose()
 
     docs_enabled = settings.app_env in (AppEnv.development, AppEnv.test)
@@ -35,7 +40,18 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     )
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
+    app.state.token_verifier = TokenVerifier(
+        fetch_keys_from(http, settings.auth_jwks_url),
+        issuer=settings.auth_issuer_url,
+        audience=settings.auth_audience,
+    )
+    app.state.identity_provider = SupabaseIdentityProvider(
+        http,
+        issuer=settings.auth_issuer_url,
+        publishable_key=settings.supabase_publishable_key,
+    )
     app.add_middleware(RequestContextMiddleware)
     register_error_handlers(app)
-    app.include_router(health.router, prefix="/api/v1")
+    for router in (health.router, account.router, workspace.router):
+        app.include_router(router, prefix="/api/v1")
     return app

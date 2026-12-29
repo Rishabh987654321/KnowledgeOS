@@ -1,0 +1,32 @@
+import type { Metadata } from "next";
+import { Centered, TextLink } from "@/components/centered";
+import { signUp } from "@/features/auth/actions";
+import { AuthForm } from "@/features/auth/auth-form";
+
+export const metadata: Metadata = { title: "Sign up | KnowledgeOS" };
+
+export default async function SignupPage({ searchParams }: PageProps<"/signup">) {
+  const invited = (await searchParams).next === "/invite";
+  return (
+    <Centered
+      title="Create your account"
+      intro={invited && "Use the email address that was invited."}
+    >
+      <AuthForm
+        action={signUp}
+        submit="Sign up"
+        password="new"
+        next={invited ? "/invite" : undefined}
+        done={
+          invited
+            ? "Open the link we sent to confirm your address, then open your invitation link again."
+            : "Open the link we sent to confirm your address. If you already have an account, log in instead."
+        }
+      />
+      <p className="text-text-muted">
+        Already have an account?{" "}
+        <TextLink href={invited ? "/login?next=/invite" : "/login"}>Log in</TextLink>
+      </p>
+    </Centered>
+  );
+}

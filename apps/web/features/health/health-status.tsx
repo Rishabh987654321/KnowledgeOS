@@ -49,10 +49,7 @@ export function HealthStatus() {
   const failed = api.isError || database.isError;
 
   return (
-    <section aria-labelledby="status-heading" className="space-y-3">
-      <h2 id="status-heading" className="text-base font-medium">
-        System status
-      </h2>
+    <section aria-label="Services" className="space-y-3">
       <dl aria-live="polite" className="divide-y rounded-xl border bg-surface">
         <Row name="API" status={api.status} />
         <Row name="Database" status={database.status} />

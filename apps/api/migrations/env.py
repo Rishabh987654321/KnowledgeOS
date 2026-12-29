@@ -9,7 +9,8 @@ from knowledgeos_common.settings import (
     exit_config_error,
     load_settings,
 )
-from knowledgeos_db import Base, create_engine
+from knowledgeos_db import create_engine
+from knowledgeos_db.models import Base
 from pydantic import SecretStr
 from sqlalchemy import Connection
 

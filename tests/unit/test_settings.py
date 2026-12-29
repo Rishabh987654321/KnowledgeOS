@@ -5,6 +5,11 @@ from app.core.config import ApiSettings
 from knowledgeos_common.settings import ConfigError, load_settings
 
 URL = "postgresql+asyncpg://app:hunter2@localhost/db"
+AUTH = {
+    "AUTH_ISSUER_URL": "https://auth.test/auth/v1",
+    "AUTH_JWKS_URL": "https://auth.test/auth/v1/jwks.json",
+    "SUPABASE_PUBLISHABLE_KEY": "publishable",
+}
 NAMES = ("APP_ENV", "LOG_LEVEL", "DATABASE_URL", "EMBEDDED_WORKER", "SCANNER_PROVIDER")
 
 
@@ -13,6 +18,8 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)  # away from the developer's .env
     for name in NAMES:
         monkeypatch.delenv(name, raising=False)
+    for name, value in AUTH.items():
+        monkeypatch.setenv(name, value)
 
 
 @pytest.mark.parametrize("value", [None, ""])
@@ -53,3 +60,13 @@ def test_production_accepts_safe_settings(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("SCANNER_PROVIDER", "clamav")
     assert "hunter2" not in repr(load_settings(ApiSettings))
+
+
+@pytest.mark.parametrize("name", ["AUTH_ISSUER_URL", "AUTH_JWKS_URL"])
+def test_hosted_auth_must_use_https(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.setenv(name, "http://auth.test/auth/v1")
+    load_settings(ApiSettings)
+    monkeypatch.setenv("APP_ENV", "demo")
+    with pytest.raises(ConfigError, match=f"{name} must use https"):
+        load_settings(ApiSettings)

@@ -18,8 +18,10 @@ pids+=($!)
 .venv/bin/python -m worker.main &
 pids+=($!)
 # Pass only what the web app needs, not the database passwords.
-(cd apps/web && API_INTERNAL_URL="$(sed -n 's/^API_INTERNAL_URL=//p' ../../.env)" \
-  exec node_modules/.bin/next dev --port 3000) &
+web_env=()
+while IFS= read -r line; do web_env+=("$line"); done \
+  < <(grep -E '^(APP_URL|API_INTERNAL_URL|SUPABASE_URL|SUPABASE_PUBLISHABLE_KEY)=' .env)
+(cd apps/web && exec env "${web_env[@]}" node_modules/.bin/next dev --port 3000) &
 pids+=($!)
 
 while true; do

@@ -1,0 +1,147 @@
+"use client";
+
+import { Check, ChevronsUpDown, LogOut, Menu, Plus, Settings, Users } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { Providers } from "@/app/providers";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { logOut } from "@/features/auth/actions";
+import type { Schemas, Workspace } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
+import { useWorkspace, WorkspaceContext } from "./context";
+
+// Dashboard, AI Chat, Knowledge Base, Documents and Usage join this list as they are built.
+const NAVIGATION = [
+  { path: "team", label: "Team", icon: Users, adminOnly: false },
+  { path: "settings", label: "Settings", icon: Settings, adminOnly: true },
+];
+
+const icon = { size: 20, strokeWidth: 1.5, "aria-hidden": true } as const;
+const row = "flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left md:h-9";
+
+function OrganizationSwitcher() {
+  const { workspace, me } = useWorkspace();
+  const router = useRouter();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`Organization: ${workspace.name}. Switch organization`}
+        className={cn(row, "border bg-surface outline-none focus-visible:ring-3 focus-visible:ring-ring/50")}
+      >
+        <span className="truncate font-medium">{workspace.name}</span>
+        <ChevronsUpDown {...icon} size={16} className="ml-auto shrink-0 text-text-muted" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-60">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Your organizations</DropdownMenuLabel>
+          {me.memberships.map((org) => (
+            <DropdownMenuItem key={org.slug} onClick={() => router.push(`/org/${org.slug}`)}>
+              <span className="truncate">{org.name}</span>
+              {org.slug === workspace.slug && (
+                <Check aria-label="Current" size={16} className="ml-auto" />
+              )}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => router.push("/onboarding")}>
+          <Plus {...icon} size={16} /> New organization
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { workspace, me, isAdmin } = useWorkspace();
+  const pathname = usePathname();
+  return (
+    <div className="flex h-full flex-col gap-4 p-3">
+      <OrganizationSwitcher />
+      <nav aria-label="Main">
+        <ul className="space-y-1">
+          {NAVIGATION.filter((item) => isAdmin || !item.adminOnly).map((item) => {
+            const href = `/org/${workspace.slug}/${item.path}`;
+            const active = pathname.startsWith(href);
+            return (
+              <li key={item.path}>
+                <Link
+                  href={href}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    row,
+                    "transition-colors hover:bg-surface-active",
+                    active ? "bg-surface-active text-text" : "text-text-muted",
+                  )}
+                >
+                  <item.icon {...icon} /> {item.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      <div className="mt-auto space-y-1 border-t pt-3">
+        <p className="truncate px-3 text-xs text-text-muted" title={me.email}>
+          {me.email}
+        </p>
+        <form action={logOut}>
+          <button className={cn(row, "text-text-muted transition-colors hover:bg-surface-active")}>
+            <LogOut {...icon} /> Log out
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function WorkspaceShell({
+  workspace,
+  me,
+  children,
+}: {
+  workspace: Workspace;
+  me: Schemas["MeOut"];
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const isAdmin = workspace.role === "owner" || workspace.role === "admin";
+  return (
+    <WorkspaceContext value={{ workspace, me, isAdmin }}>
+      <div className="min-h-dvh md:pl-64">
+        <aside className="fixed inset-y-0 left-0 hidden w-64 border-r md:block">
+          <Sidebar />
+        </aside>
+        <header className="flex items-center gap-2 border-b p-2 md:hidden">
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger
+              render={<Button variant="ghost" className="size-11" aria-label="Open menu" />}
+            >
+              <Menu {...icon} />
+            </SheetTrigger>
+            <SheetContent side="left" className="w-72 p-0 pt-10">
+              <SheetTitle className="sr-only">Menu</SheetTitle>
+              <Sidebar onNavigate={() => setOpen(false)} />
+            </SheetContent>
+          </Sheet>
+          <span className="truncate font-medium">{workspace.name}</span>
+        </header>
+        <main className="mx-auto max-w-4xl space-y-8 px-4 py-8">
+          <Providers>{children}</Providers>
+        </main>
+      </div>
+    </WorkspaceContext>
+  );
+}

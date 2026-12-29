@@ -2,7 +2,16 @@
 name = "knowledgeos-api"
 version = "0.1.0"
 requires-python = ">=3.14,<3.15"
-dependencies = ["knowledgeos-common", "knowledgeos-db", "knowledgeos-rag", "fastapi>=0.170", "uvicorn>=0.58", "alembic>=1.20"]
+dependencies = [
+    "knowledgeos-common",
+    "knowledgeos-db",
+    "knowledgeos-rag",
+    "fastapi>=0.170",
+    "uvicorn>=0.58",
+    "alembic>=1.20",
+    "pyjwt[crypto]>=2.15",
+    "httpx>=0.29",
+]
 
 [build-system]
 requires = ["hatchling"]

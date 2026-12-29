@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup db migrate dev lint format types test test-py test-web test-e2e build check cf-build
+.PHONY: help setup db migrate dev api-types lint format types test test-py test-web test-e2e build check cf-build
 
 PY := .venv/bin
 WEB := npm --prefix apps/web
@@ -31,8 +31,14 @@ format: ## Fix Python formatting and import order
 	$(PY)/ruff check --fix .
 	$(PY)/ruff format .
 
-types: ## mypy and tsc
+api-types: ## Regenerate the web app's types from the API
+	$(PY)/python scripts/export_openapi.py > apps/web/openapi.tmp.json
+	cd apps/web && npx openapi-typescript openapi.tmp.json -o lib/api/schema.d.ts && rm openapi.tmp.json
+
+types: ## mypy, tsc, and that the web app's API types are current
 	$(PY)/mypy
+	$(PY)/python scripts/export_openapi.py > apps/web/openapi.tmp.json
+	cd apps/web && npx openapi-typescript openapi.tmp.json -o lib/api/schema.d.ts --check && rm openapi.tmp.json
 	$(WEB) run types
 
 test: test-py test-web ## Python and web unit tests
@@ -43,7 +49,7 @@ test-py: db
 test-web:
 	$(WEB) test
 
-test-e2e: migrate ## Browser test against the running stack
+test-e2e: db ## Browser tests with their own servers and test database
 	$(WEB) run test:e2e
 
 build: ## Production build of the web app

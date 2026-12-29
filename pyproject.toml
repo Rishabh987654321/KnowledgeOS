@@ -28,6 +28,7 @@ knowledgeos-rag = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 addopts = "--import-mode=importlib --strict-markers"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

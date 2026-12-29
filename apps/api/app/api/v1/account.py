@@ -1,0 +1,49 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Path, Request
+
+from app.core.dependencies import Sessions, User
+from app.core.pagination import Page, Paging
+from app.schemas.identity import (
+    InvitationAccept,
+    MeOut,
+    OrganizationCreate,
+    OrganizationOut,
+    Slug,
+    SlugAvailability,
+    WorkspaceOut,
+)
+from app.services import invitations, organizations
+
+router = APIRouter(tags=["account"])
+
+
+@router.get("/auth/me")
+async def me(sessions: Sessions, user: User) -> MeOut:
+    return await organizations.me(sessions, user)
+
+
+@router.get("/orgs")
+async def list_organizations(sessions: Sessions, user: User, page: Paging) -> Page[OrganizationOut]:
+    return await organizations.list_mine(sessions, user, page)
+
+
+@router.post("/orgs", status_code=201)
+async def create_organization(
+    sessions: Sessions, user: User, body: OrganizationCreate
+) -> WorkspaceOut:
+    return await organizations.create(sessions, user, body)
+
+
+@router.get("/slugs/{slug}/availability")
+async def slug_availability(
+    sessions: Sessions, user: User, slug: Annotated[Slug, Path()]
+) -> SlugAvailability:
+    return await organizations.check_slug(sessions, user, slug)
+
+
+@router.post("/invitations/accept")
+async def accept_invitation(
+    request: Request, sessions: Sessions, user: User, body: InvitationAccept
+) -> WorkspaceOut:
+    return await invitations.accept(sessions, request.app.state.identity_provider, user, body.token)

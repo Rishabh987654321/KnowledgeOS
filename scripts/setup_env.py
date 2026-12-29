@@ -9,6 +9,12 @@ target = root / ".env"
 
 if target.exists():
     print(".env already exists, leaving it alone")
+    names = {
+        name: set(re.findall(r"^([A-Z_]+)=", (root / name).read_text(), re.MULTILINE))
+        for name in (".env", ".env.example")
+    }
+    if missing := sorted(names[".env.example"] - names[".env"]):
+        print("Add these from .env.example:", ", ".join(missing))
 else:
     generated: dict[str, str] = {}
 
