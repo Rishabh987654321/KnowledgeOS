@@ -2,7 +2,7 @@
 
 Organizations upload documents and ask questions. Answers come with citations you can check, and use only evidence the person asking is allowed to see.
 
-**Status:** phase 1 of 10 (foundation). There is no login or document upload yet. See [docs/Phases.md](docs/Phases.md).
+**Status:** phase 2 of 10 (identity). You can sign up, create an organization and manage a team. There is no document upload yet. See [docs/Phases.md](docs/Phases.md).
 
 ## Run it
 
@@ -10,6 +10,7 @@ You need Docker (running), [uv](https://docs.astral.sh/uv/), and Node.js 22.19 o
 
 ```
 make setup    # once: installs everything and creates .env with random local passwords
+              # then fill in the Supabase values in .env (free project, used only for login)
 make dev      # starts the database, API, worker and web app
 ```
 
@@ -23,7 +24,8 @@ Ctrl-C stops the web app, API and worker. The database keeps running; stop it wi
 | Command | What it does |
 |---|---|
 | `make check` | Lint, types and tests. Run before finishing a task |
-| `make test-e2e` | Browser test against the running stack |
+| `make test-e2e` | Browser tests, with their own servers and a fake login service |
+| `make api-types` | Regenerate the web app's types after changing the API |
 | `make migrate` | Apply database migrations |
 | `make format` | Fix Python formatting |
 | `make cf-build` | Build the web app for Cloudflare Workers |
