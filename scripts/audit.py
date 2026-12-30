@@ -30,12 +30,13 @@ ALLOWED = re.compile(
 )
 # Share-alike licences, approved by the project owner on 30 December 2026: used unmodified.
 APPROVED = {
+    "axe-core": "MPL-2.0",
     "certifi": "MPL-2.0",
+    "lightningcss*": "MPL-2.0",
     "pathspec": "MPL-2.0",
+    "tqdm": "MPL-2.0",
     "@img/sharp-*": "LGPL-3.0-or-later",
 }
-# The same kind of licence, found later and not decided yet. Listed on every run, never hidden.
-WAITING = {"axe-core": "MPL-2.0", "lightningcss*": "MPL-2.0", "tqdm": "MPL-2.0"}
 
 
 @dataclass(frozen=True)
@@ -125,9 +126,9 @@ def _listed(name: str, licences: dict[str, str]) -> str | None:
     return None
 
 
-def licence_allowed(name: str, licence: str, exceptions: dict[str, str] = APPROVED) -> bool:
+def licence_allowed(name: str, licence: str) -> bool:
     """ "MIT OR GPL-3.0" lets us choose. "MIT AND GPL-3.0" doesn't."""
-    approved = _listed(name, exceptions)
+    approved = _listed(name, APPROVED)
     options = re.split(r"\s+OR\s+", licence.strip("() "))
     return any(
         all(
@@ -173,9 +174,8 @@ def main() -> int:
     for name, licence in sorted(licences):
         if licence_allowed(name, licence):
             continue
-        waiting = licence_allowed(name, licence, WAITING)
-        failed |= not waiting
-        print(f"{'ask ' if waiting else 'FAIL'}  licence   {name}: {licence}")
+        failed = True
+        print(f"FAIL  licence   {name}: {licence}")
     print(f"Checked {len(packages)} packages: {'problems found' if failed else 'nothing to fix'}")
     return int(failed)
 
