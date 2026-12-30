@@ -1,4 +1,4 @@
-"""Worker process. For now it only clears abandoned uploads; running jobs arrives in phase 4."""
+"""Worker process: indexes uploaded documents and clears up what was left behind."""
 
 import asyncio
 import logging
@@ -6,40 +6,87 @@ import signal
 from contextlib import suppress
 
 from knowledgeos_common.logging import configure_logging
+from knowledgeos_common.scanner import create_scanner
 from knowledgeos_common.settings import ConfigError, exit_config_error, load_settings
 from knowledgeos_common.storage import StorageError, open_storage
 from knowledgeos_db import create_engine, create_session_factory, ping
-from knowledgeos_db.session import SessionFactory
+from knowledgeos_rag.embeddings import (
+    EmbeddingError,
+    EmbeddingProvider,
+    EmbeddingQuotaError,
+    EmbeddingRefusedError,
+    open_embeddings,
+)
+from knowledgeos_rag.tokens import count_tokens
 from sqlalchemy.exc import SQLAlchemyError
 
 from worker.cleanup import remove_abandoned_uploads
 from worker.config import WorkerSettings
+from worker.ingest import Tools
+from worker.queue import LeaseLostError, PostgresJobQueue, bury_lost_jobs
+from worker.runner import take_jobs
 
 logger = logging.getLogger("worker")
 
-SWEEP_EVERY_SECONDS = 600
+UPLOAD_SWEEP_SECONDS = 600
+LOST_JOB_SWEEP_SECONDS = 60
 
 
-async def sweep_until(
-    stop: asyncio.Event, sessions: SessionFactory, settings: WorkerSettings
-) -> None:
-    async with open_storage(settings) as storage:
-        while not stop.is_set():
-            try:
-                await remove_abandoned_uploads(sessions, storage)
-            except (StorageError, SQLAlchemyError, OSError, TimeoutError) as exc:
-                # Nothing is lost: the next sweep finds the same uploads.
-                logger.warning("cleanup failed", extra={"error_type": type(exc).__name__})
-            with suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), SWEEP_EVERY_SECONDS)
+async def sweep(tools: Tools) -> None:
+    """Runs until cancelled. Whatever goes wrong, the next round finds the same things again."""
+    rounds = 0
+    while True:
+        try:
+            await bury_lost_jobs(tools.sessions)
+            if rounds % (UPLOAD_SWEEP_SECONDS // LOST_JOB_SWEEP_SECONDS) == 0:
+                await remove_abandoned_uploads(tools.sessions, tools.storage)
+        except (StorageError, SQLAlchemyError, OSError, TimeoutError, LeaseLostError) as exc:
+            logger.warning("cleanup failed", extra={"error_type": type(exc).__name__})
+        rounds += 1
+        await asyncio.sleep(LOST_JOB_SWEEP_SECONDS)
+
+
+async def check_embeddings(embeddings: EmbeddingProvider) -> None:
+    """Better to refuse to start than to fail every document because of a wrong token."""
+    try:
+        await embeddings.embed(["ready"])
+    except EmbeddingRefusedError:
+        raise ConfigError(
+            "The embedding provider refused a test request: check CLOUDFLARE_ACCOUNT_ID and"
+            " CLOUDFLARE_API_TOKEN"
+        ) from None
+    except EmbeddingQuotaError:
+        logger.warning("today's embedding quota is used up")
+    except EmbeddingError:
+        logger.warning("embedding provider not reachable, will keep trying")
 
 
 async def run(settings: WorkerSettings, stop: asyncio.Event) -> None:
-    engine = create_engine(settings.worker_database_url.get_secret_value(), pool_size=2)
+    count_tokens(["ready"])  # loads the tokenizer now, not during the first job
+    jobs = settings.max_concurrent_jobs
+    engine = create_engine(settings.worker_database_url.get_secret_value(), pool_size=jobs + 2)
     try:
         await ping(engine)
-        logger.info("worker started")
-        await sweep_until(stop, create_session_factory(engine), settings)
+        async with open_storage(settings) as storage, open_embeddings(settings) as embeddings:
+            await check_embeddings(embeddings)
+            sessions = create_session_factory(engine)
+            tools = Tools(sessions, storage, embeddings, create_scanner(settings))
+            queue = PostgresJobQueue(sessions)
+            logger.info("worker started")
+            tasks = [asyncio.create_task(sweep(tools))]
+            tasks += [asyncio.create_task(take_jobs(tools, queue)) for _ in range(jobs)]
+            stopping = asyncio.create_task(stop.wait())
+            try:
+                done, _ = await asyncio.wait(
+                    (stopping, *tasks), return_when=asyncio.FIRST_COMPLETED
+                )
+                for task in done - {stopping}:
+                    task.result()  # none of them should end, so this raises why one did
+            finally:
+                for task in (stopping, *tasks):
+                    task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await asyncio.gather(stopping, *tasks, return_exceptions=True)
         logger.info("worker stopped")
     finally:
         await engine.dispose()
@@ -61,6 +108,9 @@ def main() -> None:
     configure_logging(settings.log_level)
     try:
         asyncio.run(serve(settings))
+    except (ConfigError, FileNotFoundError) as exc:
+        logger.error(str(exc))
+        raise SystemExit(1) from None
     except (SQLAlchemyError, OSError, TimeoutError) as exc:
         logger.error("database not reachable", extra={"error_type": type(exc).__name__})
         raise SystemExit(1) from None

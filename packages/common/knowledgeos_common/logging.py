@@ -17,6 +17,9 @@ ALLOWED_FIELDS = (
     "error_type",
     "service",
     "count",
+    "job_id",
+    "stage",
+    "attempt",
 )
 
 

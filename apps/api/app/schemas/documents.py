@@ -92,12 +92,18 @@ class UploadStarted(BaseModel):
     expires_at: datetime
 
 
+Stage = Literal["validate", "scan", "parse", "chunk", "embed", "index"]
+
+
 class JobOut(BaseModel):
     id: UUID
     document_id: UUID
     version_id: UUID | None
     kind: Literal["ingest", "reindex", "delete"]
     status: Literal["queued", "running", "succeeded", "dead"]
+    stage: Stage | None
+    attempt_count: int
+    last_error_code: str | None
 
 
 class VersionOut(BaseModel):
@@ -122,6 +128,8 @@ class LatestVersion(BaseModel):
     page_count: int | None
     status: VersionStatus
     error_code: str | None
+    job_id: UUID | None
+    stage: Stage | None = Field(description="What the worker is doing, while it is processing.")
 
 
 class DocumentOut(BaseModel):

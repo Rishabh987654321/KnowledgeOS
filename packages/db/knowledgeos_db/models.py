@@ -4,8 +4,10 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
+    Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -15,7 +17,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from knowledgeos_db.base import Base
@@ -258,3 +260,65 @@ class IngestionJob(Base):
     last_error_code: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ParentSection(Base):
+    __tablename__ = "parent_sections"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "version_id", "id"),
+        UniqueConstraint("tenant_id", "version_id", "section_index"),
+        ForeignKeyConstraint(
+            ["tenant_id", "version_id"],
+            ["document_versions.tenant_id", "document_versions.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    tenant_id: Mapped[UUID]
+    version_id: Mapped[UUID]
+    section_index: Mapped[int]
+    section_path: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    page_start: Mapped[int | None]
+    page_end: Mapped[int | None]
+    content: Mapped[str] = mapped_column(Text)
+    token_count: Mapped[int]
+
+
+class Chunk(Base):
+    __tablename__ = "chunks"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "version_id", "chunk_index"),
+        ForeignKeyConstraint(
+            ["tenant_id", "version_id"],
+            ["document_versions.tenant_id", "document_versions.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "version_id", "parent_section_id"],
+            ["parent_sections.tenant_id", "parent_sections.version_id", "parent_sections.id"],
+            ondelete="CASCADE",
+        ),
+        Index("chunks_search_vector_idx", "search_vector", postgresql_using="gin"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    tenant_id: Mapped[UUID]
+    version_id: Mapped[UUID]
+    parent_section_id: Mapped[UUID]
+    chunk_index: Mapped[int]
+    heading: Mapped[str | None] = mapped_column(Text)
+    page_start: Mapped[int | None]
+    page_end: Mapped[int | None]
+    content: Mapped[str] = mapped_column(Text)
+    token_count: Mapped[int]
+    embedding: Mapped[list[float]] = mapped_column(Vector(1024))
+    embedding_model: Mapped[str] = mapped_column(Text)
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "setweight(to_tsvector('english', coalesce(heading, '')), 'A') ||"
+            " setweight(to_tsvector('english', content), 'B')",
+            persisted=True,
+        ),
+    )

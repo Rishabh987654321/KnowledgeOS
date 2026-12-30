@@ -45,6 +45,8 @@ def _out(row: Any) -> DocumentOut:
             page_count=row.page_count,
             status=row.status,
             error_code=row.error_code,
+            job_id=row.job_id,
+            stage=row.stage if row.status == "processing" else None,
         ),
     )
 

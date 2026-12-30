@@ -10,6 +10,7 @@ dev = [
   "mypy>=2.5",
   "pytest>=9.2",
   "pytest-asyncio>=1.5",
+  "reportlab>=5.2.0",
   "ruff>=0.17",
 ]
 
@@ -49,5 +50,5 @@ strict = true
 packages = ["app", "worker", "knowledgeos_common", "knowledgeos_db", "knowledgeos_rag"]
 
 [[tool.mypy.overrides]]
-module = ["aiobotocore.*", "botocore.*"]
+module = ["aiobotocore.*", "botocore.*", "docx.*", "openpyxl.*", "pypdfium2.*", "pgvector.*", "reportlab.*"]
 ignore_missing_imports = true

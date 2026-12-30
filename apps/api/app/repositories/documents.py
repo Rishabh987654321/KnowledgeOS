@@ -35,6 +35,20 @@ def _latest_version_id() -> Any:
     )
 
 
+def _latest_job(column: Any) -> Any:
+    return (
+        select(column)
+        .where(
+            IngestionJob.tenant_id == DocumentVersion.tenant_id,
+            IngestionJob.version_id == DocumentVersion.id,
+        )
+        .order_by(IngestionJob.created_at.desc())
+        .limit(1)
+        .correlate(DocumentVersion)
+        .scalar_subquery()
+    )
+
+
 def _documents(tenant_id: UUID, user_id: UUID) -> Any:
     """Documents this person may read, each with its latest version."""
     return (
@@ -54,6 +68,8 @@ def _documents(tenant_id: UUID, user_id: UUID) -> Any:
             DocumentVersion.page_count,
             DocumentVersion.status,
             DocumentVersion.error_code,
+            _latest_job(IngestionJob.id).label("job_id"),
+            _latest_job(IngestionJob.stage).label("stage"),
         )
         .join(
             Collection,
@@ -167,6 +183,36 @@ async def queue_version(
     session.add(job)
     await session.flush()
     await session.refresh(job)
+    return job
+
+
+async def get_job(session: AsyncSession, tenant_id: UUID, job_id: UUID) -> IngestionJob | None:
+    return await session.scalar(
+        select(IngestionJob).where(IngestionJob.tenant_id == tenant_id, IngestionJob.id == job_id)
+    )
+
+
+async def queue_again(session: AsyncSession, tenant_id: UUID, dead: IngestionJob) -> IngestionJob:
+    """A new job, so the failed one stays as history. A version can have only one live job: a
+    second request at the same moment fails on that unique index."""
+    job = IngestionJob(
+        tenant_id=tenant_id,
+        document_id=dead.document_id,
+        version_id=dead.version_id,
+        kind=dead.kind,
+    )
+    session.add(job)
+    await session.flush()
+    await session.refresh(job)
+    await session.execute(
+        update(DocumentVersion)
+        .where(
+            DocumentVersion.tenant_id == tenant_id,
+            DocumentVersion.id == dead.version_id,
+            DocumentVersion.status == "failed",
+        )
+        .values(status="queued", error_code=None)
+    )
     return job
 
 

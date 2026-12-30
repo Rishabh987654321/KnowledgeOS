@@ -54,7 +54,7 @@ test("upload files, refuse a fake one, then download", async ({ browser }) => {
 
   await page.reload();
   const table = page.getByRole("table", { name: "Documents" });
-  await expect(table.getByRole("row", { name: /Roadmap/ })).toContainText("Queued");
+  await expect(table.getByRole("row", { name: /Roadmap/ })).toBeVisible();
   await expect(table).not.toContainText("fake");
 
   await table.getByRole("link", { name: "Roadmap" }).click();
@@ -129,4 +129,58 @@ test("a private collection stays hidden until access is given", async ({ browser
   await expect(people).not.toContainText(viewer.email);
   await viewer.page.reload();
   await expect(viewer.page.getByRole("heading", { name: "Document not found" })).toBeVisible();
+});
+
+test("a document becomes ready by itself, and a broken one says why", async ({ browser }) => {
+  const { page } = await newPerson(browser);
+  await createOrganization(page, unique("ready"));
+  await createCollection(page, "Plans");
+  await page.getByRole("link", { name: "Documents" }).click();
+  await page.getByLabel("Files to upload").setInputFiles([
+    { name: "Leave.md", mimeType: "text/markdown", buffer: Buffer.from("# Leave\n\nTwenty days a year.") },
+    pdf("Broken.pdf"),
+  ]);
+  const table = page.getByRole("table", { name: "Documents" });
+  // No reload: the page follows the worker.
+  await expect(table.getByRole("row", { name: /Leave/ })).toContainText("Ready", { timeout: 20_000 });
+  const broken = table.getByRole("row", { name: /Broken/ });
+  await expect(broken).toContainText("Failed", { timeout: 20_000 });
+  await expect(broken).toContainText("This file is damaged");
+  await table.getByRole("link", { name: "Leave" }).click();
+  await expect(page.getByRole("list", { name: "Versions" })).toContainText("Version 1 (active)");
+});
+
+test("a failure on our side can be tried again", async ({ browser }) => {
+  const { page } = await newPerson(browser);
+  await createOrganization(page, unique("again"));
+  await createCollection(page, "Plans");
+  await page.getByRole("link", { name: "Documents" }).click();
+  await page.getByLabel("Files to upload").setInputFiles({
+    name: "Leave.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# Leave\n\nTwenty days a year."),
+  });
+  const table = page.getByRole("table", { name: "Documents" });
+  await expect(table.getByRole("row", { name: /Leave/ })).toContainText("Ready", { timeout: 20_000 });
+
+  // The worker can't be made to fail from here, so the page is shown a failure and then recovers.
+  let retried = false;
+  await page.route(/\/documents\/[0-9a-f-]{36}$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (!retried) {
+      Object.assign(body.latest_version, { status: "failed", error_code: "embedding_unavailable" });
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.route(/\/jobs\/[0-9a-f-]{36}\/retry$/, (route) => {
+    retried = true;
+    return route.fulfill({ status: 202, json: {} });
+  });
+  await table.getByRole("link", { name: "Leave" }).click();
+  await expect(page.getByText("went wrong on our side")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("status")).toContainText("Ready");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  expect(retried).toBe(true);
 });

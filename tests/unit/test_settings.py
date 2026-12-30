@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 from app.core.config import ApiSettings
-from knowledgeos_common.settings import ConfigError, load_settings
+from knowledgeos_common.settings import AppEnv, CommonSettings, ConfigError, load_settings
+from worker.config import WorkerSettings
 
 URL = "postgresql+asyncpg://app:hunter2@localhost/db"
 AUTH = {
@@ -41,28 +42,36 @@ def test_error_names_the_variable_but_not_its_value(monkeypatch: pytest.MonkeyPa
     assert "hunter2" not in str(error.value)
 
 
-@pytest.mark.parametrize(
-    ("embedded", "scanner", "problem"),
-    [("true", "clamav", "EMBEDDED_WORKER"), ("false", "none", "SCANNER_PROVIDER")],
-)
-def test_production_refuses_unsafe_settings(
-    monkeypatch: pytest.MonkeyPatch, embedded: str, scanner: str, problem: str
+@pytest.mark.parametrize("settings", [ApiSettings, WorkerSettings])
+def test_production_cannot_start_without_a_working_scanner(
+    monkeypatch: pytest.MonkeyPatch, settings: type[CommonSettings]
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", URL)
-    monkeypatch.setenv("EMBEDDED_WORKER", embedded)
-    monkeypatch.setenv("SCANNER_PROVIDER", scanner)
+    monkeypatch.setenv("WORKER_DATABASE_URL", URL)
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "cloudflare")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "hunter2")
     monkeypatch.setenv("APP_ENV", "demo")
-    load_settings(ApiSettings)
+    assert "hunter2" not in repr(load_settings(settings))
     monkeypatch.setenv("APP_ENV", "production")
-    with pytest.raises(ConfigError, match=problem):
-        load_settings(ApiSettings)
-
-
-def test_production_accepts_safe_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DATABASE_URL", URL)
-    monkeypatch.setenv("APP_ENV", "production")
+    with pytest.raises(ConfigError, match="SCANNER_PROVIDER must be set"):
+        load_settings(settings)
+    # Naming a scanner that isn't built must not count as having one, anywhere.
     monkeypatch.setenv("SCANNER_PROVIDER", "clamav")
-    assert "hunter2" not in repr(load_settings(ApiSettings))
+    for environment in ("production", "demo", "development"):
+        monkeypatch.setenv("APP_ENV", environment)
+        with pytest.raises(ConfigError, match="isn't built yet"):
+            load_settings(settings)
+
+
+def test_production_refuses_an_embedded_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.setenv("EMBEDDED_WORKER", "true")
+    settings = load_settings(ApiSettings)
+    # Checked on its own, because the missing scanner is reported first.
+    unsafe = settings.model_copy(update={"app_env": AppEnv.production})
+    with pytest.raises(ValueError, match="EMBEDDED_WORKER"):
+        unsafe.production_is_safe()
 
 
 @pytest.mark.parametrize("name", ["AUTH_ISSUER_URL", "AUTH_JWKS_URL"])

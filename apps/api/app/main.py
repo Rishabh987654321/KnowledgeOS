@@ -8,7 +8,7 @@ from knowledgeos_common.settings import AppEnv, ConfigError, exit_config_error
 from knowledgeos_common.storage import open_storage
 from knowledgeos_db import create_engine, create_session_factory
 
-from app.api.v1 import account, collections, documents, health, workspace
+from app.api.v1 import account, collections, documents, health, jobs, workspace
 from app.core.config import ApiSettings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.identity_provider import SupabaseIdentityProvider
@@ -62,6 +62,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         workspace.router,
         collections.router,
         documents.router,
+        jobs.router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

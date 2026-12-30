@@ -51,6 +51,18 @@ export default defineConfig({
     },
     {
       ...server,
+      cwd: root,
+      command: "exec .venv/bin/python -m worker.main",
+      wait: { stderr: /worker started/ },
+      env: {
+        APP_ENV: "test",
+        WORKER_DATABASE_URL: testDatabase("WORKER_DATABASE_URL"),
+        S3_BUCKET: "knowledgeos-test",
+        EMBEDDING_PROVIDER: "fake",
+      },
+    },
+    {
+      ...server,
       command: "node_modules/.bin/next build && exec node_modules/.bin/next start --port 3100",
       url: WEB,
       env: {

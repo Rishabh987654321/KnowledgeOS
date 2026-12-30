@@ -52,6 +52,11 @@ def original_key(tenant_id: UUID, document_id: UUID, version_id: UUID) -> str:
     return f"{version_prefix(tenant_id, document_id, version_id)}/original"
 
 
+def normalized_key(tenant_id: UUID, document_id: UUID, version_id: UUID) -> str:
+    """The parsed text, so that splitting it differently later needs no new parsing."""
+    return f"{version_prefix(tenant_id, document_id, version_id)}/normalized.json"
+
+
 def upload_key(final_key: str) -> str:
     """Where the browser uploads to. Its link stays usable for a while, so the file is checked and
     then copied to its final key, which no upload link can reach."""
@@ -65,6 +70,7 @@ class Storage(Protocol):
     async def download_url(self, key: str, *, filename: str, expires_in: int) -> str: ...
     async def head(self, key: str) -> StoredObject: ...
     async def read(self, key: str, *, etag: str) -> bytes: ...
+    async def write(self, key: str, content: bytes, *, content_type: str) -> None: ...
     async def copy(self, source: str, target: str, *, etag: str) -> None: ...
     async def delete(self, key: str) -> None: ...
 
@@ -130,6 +136,12 @@ class S3Storage:
             async with found["Body"] as body:
                 content: bytes = await body.read()
         return content
+
+    async def write(self, key: str, content: bytes, *, content_type: str) -> None:
+        async with _errors():
+            await self._client.put_object(
+                Bucket=self._bucket, Key=key, Body=content, ContentType=content_type
+            )
 
     async def copy(self, source: str, target: str, *, etag: str) -> None:
         async with _errors():

@@ -1,12 +1,13 @@
 from functools import lru_cache
 from typing import Self
 
+from knowledgeos_common.scanner import ScannerSettings
 from knowledgeos_common.settings import AppEnv, load_settings
 from knowledgeos_common.storage import StorageSettings
 from pydantic import Field, SecretStr, model_validator
 
 
-class ApiSettings(StorageSettings):
+class ApiSettings(StorageSettings, ScannerSettings):
     """Provider settings are added in the phase that first needs them."""
 
     database_url: SecretStr
@@ -15,7 +16,6 @@ class ApiSettings(StorageSettings):
     auth_audience: str = "authenticated"
     supabase_publishable_key: str
     embedded_worker: bool = False
-    scanner_provider: str = "none"
     max_upload_size_mb: int = Field(default=10, ge=1, le=100)
     max_documents_per_tenant: int = Field(default=20, ge=1)
 
@@ -29,11 +29,8 @@ class ApiSettings(StorageSettings):
 
     @model_validator(mode="after")
     def production_is_safe(self) -> Self:
-        if self.app_env is AppEnv.production:
-            if self.embedded_worker:
-                raise ValueError("EMBEDDED_WORKER must be false when APP_ENV=production")
-            if self.scanner_provider == "none":
-                raise ValueError("SCANNER_PROVIDER must be set when APP_ENV=production")
+        if self.app_env is AppEnv.production and self.embedded_worker:
+            raise ValueError("EMBEDDED_WORKER must be false when APP_ENV=production")
         return self
 
 

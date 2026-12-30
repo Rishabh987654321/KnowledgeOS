@@ -10,6 +10,7 @@ help: ## Show this list
 setup: ## Install everything and create .env
 	uv sync --locked
 	$(PY)/python scripts/setup_env.py
+	$(PY)/python scripts/setup_tokenizer.py
 	$(WEB) ci
 	cd apps/web && npx playwright install chromium
 

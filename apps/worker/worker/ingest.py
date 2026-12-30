@@ -1,0 +1,181 @@
+"""One document version, from stored file to searchable chunks.
+
+Every step can be repeated, because a worker can die at any point. Nothing is visible to search
+until the last step, which does everything in one transaction.
+"""
+
+import asyncio
+import hashlib
+import json
+from dataclasses import dataclass
+from typing import Any
+from uuid import uuid4
+
+from knowledgeos_common.scanner import Scanner
+from knowledgeos_common.storage import ObjectMissingError, Storage, normalized_key
+from knowledgeos_db.models import Chunk, Document, DocumentVersion, ParentSection
+from knowledgeos_db.session import SessionFactory
+from knowledgeos_rag.blocks import DocumentError
+from knowledgeos_rag.chunking import Section, chunk_document
+from knowledgeos_rag.embeddings import EmbeddingProvider
+from knowledgeos_rag.sandbox import parse_safely
+from sqlalchemy import delete, insert, select, update
+
+from worker.queue import Job, enter_stage, finish, holding, set_version_status
+
+INSERT_BATCH = 200
+
+
+@dataclass(frozen=True)
+class Tools:
+    sessions: SessionFactory
+    storage: Storage
+    embeddings: EmbeddingProvider
+    scanner: Scanner
+
+
+async def ingest(tools: Tools, job: Job) -> None:
+    async with holding(tools.sessions, job) as session:
+        version = (
+            await session.execute(
+                select(
+                    DocumentVersion.storage_key,
+                    DocumentVersion.mime_type,
+                    DocumentVersion.content_hash,
+                )
+                .join(
+                    Document,
+                    (Document.tenant_id == DocumentVersion.tenant_id)
+                    & (Document.id == DocumentVersion.document_id),
+                )
+                .where(
+                    DocumentVersion.tenant_id == job.tenant_id,
+                    DocumentVersion.id == job.version_id,
+                    Document.deleted_at.is_(None),
+                )
+            )
+        ).one_or_none()
+        if version is None:
+            raise DocumentError("document_deleted")
+        await set_version_status(session, job, "processing")
+
+    await enter_stage(tools.sessions, job, "validate")
+    content = await _load(tools.storage, version.storage_key, version.content_hash)
+
+    await enter_stage(tools.sessions, job, "scan")
+    if not await tools.scanner.is_clean(content):
+        raise DocumentError("malware_found")
+
+    await enter_stage(tools.sessions, job, "parse")
+    parsed = await parse_safely(version.mime_type, content)
+    await tools.storage.write(
+        normalized_key(job.tenant_id, job.document_id, job.version_id),
+        json.dumps(parsed.to_json(), ensure_ascii=False).encode(),
+        content_type="application/json",
+    )
+
+    await enter_stage(tools.sessions, job, "chunk")
+    sections = await asyncio.to_thread(chunk_document, parsed)
+
+    await enter_stage(tools.sessions, job, "embed")
+    texts = [section.embedding_text(chunk) for section in sections for chunk in section.chunks]
+    vectors = await tools.embeddings.embed(texts)
+
+    await enter_stage(tools.sessions, job, "index")
+    await _activate(tools, job, sections, vectors, parsed.page_count)
+
+
+async def _load(storage: Storage, key: str, content_hash: str | None) -> bytes:
+    try:
+        found = await storage.head(key)
+        content = await storage.read(key, etag=found.etag)
+    except ObjectMissingError as exc:
+        raise DocumentError("file_missing") from exc
+    if hashlib.sha256(content).hexdigest() != content_hash:
+        raise DocumentError("file_changed")
+    return content
+
+
+async def _activate(
+    tools: Tools,
+    job: Job,
+    sections: list[Section],
+    vectors: list[list[float]],
+    page_count: int | None,
+) -> None:
+    """Replace the version's chunks, mark it ready and make it the active one, all or nothing."""
+    section_rows: list[dict[str, Any]] = []
+    chunk_rows: list[dict[str, Any]] = []
+    remaining = iter(vectors)
+    for section_index, section in enumerate(sections):
+        section_id = uuid4()
+        section_rows.append(
+            {
+                "id": section_id,
+                "tenant_id": job.tenant_id,
+                "version_id": job.version_id,
+                "section_index": section_index,
+                "section_path": list(section.path),
+                "page_start": section.page_start,
+                "page_end": section.page_end,
+                "content": section.content,
+                "token_count": section.token_count,
+            }
+        )
+        for chunk in section.chunks:
+            chunk_rows.append(
+                {
+                    "tenant_id": job.tenant_id,
+                    "version_id": job.version_id,
+                    "parent_section_id": section_id,
+                    "chunk_index": len(chunk_rows),
+                    "heading": chunk.heading,
+                    "page_start": chunk.page_start,
+                    "page_end": chunk.page_end,
+                    "content": chunk.content,
+                    "token_count": chunk.token_count,
+                    "embedding": next(remaining),
+                    "embedding_model": tools.embeddings.model,
+                }
+            )
+
+    async with holding(tools.sessions, job) as session:
+        document = await session.scalar(
+            select(Document)
+            .where(
+                Document.tenant_id == job.tenant_id,
+                Document.id == job.document_id,
+                Document.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if document is None:
+            raise DocumentError("document_deleted")
+        await session.execute(
+            delete(ParentSection).where(  # its chunks go with it
+                ParentSection.tenant_id == job.tenant_id,
+                ParentSection.version_id == job.version_id,
+            )
+        )
+        await session.execute(insert(ParentSection), section_rows)
+        for start in range(0, len(chunk_rows), INSERT_BATCH):
+            await session.execute(insert(Chunk), chunk_rows[start : start + INSERT_BATCH])
+        number = await session.scalar(
+            update(DocumentVersion)
+            .where(
+                DocumentVersion.tenant_id == job.tenant_id,
+                DocumentVersion.id == job.version_id,
+            )
+            .values(status="ready", error_code=None, page_count=page_count)
+            .returning(DocumentVersion.version_number)
+        )
+        active = await session.scalar(
+            select(DocumentVersion.version_number).where(
+                DocumentVersion.tenant_id == job.tenant_id,
+                DocumentVersion.id == document.current_version_id,
+            )
+        )
+        # A slow older version must not replace a newer one that is already active.
+        if active is None or (number is not None and number > active):
+            document.current_version_id = job.version_id
+        await finish(session, job)

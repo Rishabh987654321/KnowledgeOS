@@ -7,6 +7,7 @@ import { ListStates } from "@/components/list";
 import { useCollections } from "@/features/collections/api";
 import { useWorkspace } from "@/features/workspace/context";
 import { useDocuments } from "./api";
+import { failureReason } from "./failure";
 import { formatSize } from "./format";
 import { StatusLabel, STATUSES } from "./status-label";
 import { Uploader } from "./uploader";
@@ -116,6 +117,11 @@ export function DocumentsPage({ initialCollection }: { initialCollection: string
                       >
                         {document.title}
                       </Link>
+                      {document.latest_version.status === "failed" && (
+                        <span className="block text-xs text-text-muted">
+                          {failureReason(document.latest_version.error_code)}
+                        </span>
+                      )}
                     </td>
                     <td className="hidden truncate px-4 py-3 text-text-muted md:table-cell">
                       {document.collection_name}

@@ -34,6 +34,12 @@ INSERTS = {
     " VALUES (:tenant, :tenant, :tenant, 1, 'f', 'text/plain', 1, :unique, 'ready', :user)",
     "ingestion_jobs": "INSERT INTO ingestion_jobs (tenant_id, document_id, version_id, kind)"
     " VALUES (:tenant, :tenant, :tenant, 'ingest')",
+    "parent_sections": "INSERT INTO parent_sections"
+    " (id, tenant_id, version_id, section_index, content, token_count)"
+    " VALUES (:tenant, :tenant, :tenant, 0, 'c', 1)",
+    "chunks": "INSERT INTO chunks (tenant_id, version_id, parent_section_id, chunk_index, content,"
+    " token_count, embedding, embedding_model)"
+    " VALUES (:tenant, :tenant, :tenant, 0, 'c', 1, array_fill(0.1, ARRAY[1024])::vector, 'm')",
 }
 # The worker claims jobs from every tenant, so it sees them all. Tested on its own below.
 WORKER_SEES_ALL = {"ingestion_jobs"}
@@ -138,6 +144,8 @@ async def test_cannot_change_or_delete_another_tenants_rows(
             "UPDATE documents SET title = 'x' WHERE tenant_id = :b",
             "UPDATE document_versions SET status = 'failed' WHERE tenant_id = :b",
             "DELETE FROM ingestion_jobs WHERE tenant_id = :b",
+            "UPDATE parent_sections SET content = 'x' WHERE tenant_id = :b",
+            "UPDATE chunks SET content = 'x' WHERE tenant_id = :b",
         ):
             result: Any = await session.execute(text(statement), {"b": seed.b})
             assert result.rowcount == 0, statement
