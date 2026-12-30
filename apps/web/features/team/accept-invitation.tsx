@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { logOut } from "@/features/auth/actions";
 import { api, ApiError, messageOf, type Workspace } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
+import { workspacePath } from "@/lib/workspace-address";
 
 const STORE = "invitation";
 const size = "h-11 md:h-9";
@@ -36,7 +37,7 @@ export function AcceptInvitation({ signedIn }: { signedIn: boolean }) {
     mutationFn: () => api<Workspace>("/invitations/accept", "POST", { token }),
     onSuccess: (org) => {
       sessionStorage.removeItem(STORE);
-      router.push(`/org/${org.slug}`);
+      router.push(workspacePath(org.slug));
     },
   });
 

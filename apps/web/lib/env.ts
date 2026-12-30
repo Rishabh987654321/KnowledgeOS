@@ -1,5 +1,11 @@
 /** Server-only settings. Read on use, because Cloudflare fills process.env at request time. */
-const NAMES = ["API_INTERNAL_URL", "APP_URL", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"] as const;
+const NAMES = [
+  "API_INTERNAL_URL",
+  "APP_URL",
+  "STORAGE_URL",
+  "SUPABASE_URL",
+  "SUPABASE_PUBLISHABLE_KEY",
+] as const;
 
 export type ServerEnv = Record<(typeof NAMES)[number], string>;
 

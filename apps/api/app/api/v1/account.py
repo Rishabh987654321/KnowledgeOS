@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Request
 
-from app.core.dependencies import Sessions, User
+from app.core.dependencies import Sessions, Settings, User
 from app.core.pagination import Page, Paging
 from app.schemas.identity import (
     InvitationAccept,
@@ -30,9 +30,9 @@ async def list_organizations(sessions: Sessions, user: User, page: Paging) -> Pa
 
 @router.post("/orgs", status_code=201)
 async def create_organization(
-    sessions: Sessions, user: User, body: OrganizationCreate
+    sessions: Sessions, user: User, settings: Settings, body: OrganizationCreate
 ) -> WorkspaceOut:
-    return await organizations.create(sessions, user, body)
+    return await organizations.create(sessions, user, settings, body)
 
 
 @router.get("/slugs/{slug}/availability")

@@ -2,7 +2,7 @@
 
 Organizations upload documents and ask questions. Answers come with citations you can check, and use only evidence the person asking is allowed to see.
 
-**Status:** phase 6 of 10 (chat). Upload PDF, Word, Excel, text and Markdown files, then ask about them in AI Chat. Answers appear as they are written, with citations that open the passage they came from. See [docs/Phases.md](docs/Phases.md).
+**Status:** phase 7 of 10 (multi-tenant hardening). Upload PDF, Word, Excel, text and Markdown files, then ask about them in AI Chat. Answers appear as they are written, with citations that open the passage they came from. See [docs/Phases.md](docs/Phases.md).
 
 ## Run it
 
@@ -26,7 +26,8 @@ Ctrl-C stops the web app, API and worker. The database and file storage keep run
 |---|---|
 | `make check` | Lint, types and tests. Run before finishing a task |
 | `make ask Q="..."` | Ask a question about your uploaded documents, as one of your users. Add `EMAIL=...` if there are several |
-| `make eval` | Measure search quality with the real models. `make eval-answers` measures answers |
+| `make eval` | Measure search quality with the real models. `make eval-answers` measures answers, `make eval-injection` tries documents that attack the model |
+| `make audit` | Known vulnerabilities and licences of every package. Asks osv.dev |
 | `make test-e2e` | Browser tests, with their own servers and a fake login service |
 | `make api-types` | Regenerate the web app's types after changing the API |
 | `make migrate` | Apply database migrations |
@@ -44,4 +45,4 @@ Database passwords are set when the database volume is first created. If you del
 - `apps/worker`: background jobs
 - `packages/common`, `packages/db`, `packages/rag`: shared Python code
 
-Design and rules are in [docs/](docs/) and [CLAUDE.md](CLAUDE.md).
+Design and rules are in [docs/](docs/).

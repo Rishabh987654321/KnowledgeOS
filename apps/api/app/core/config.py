@@ -22,6 +22,12 @@ class ApiSettings(StorageSettings, ScannerSettings, AnswerSettings):
     max_chats_per_user_day: int = Field(default=10, ge=0)
     max_chats_per_tenant_day: int = Field(default=20, ge=0)
     max_chats_global_day: int = Field(default=60, ge=0)
+    max_organizations_per_user_day: int = Field(default=5, ge=0)
+    max_invitations_per_user_hour: int = Field(default=20, ge=0)
+    max_collections_per_user_hour: int = Field(default=30, ge=0)
+    max_uploads_per_user_hour: int = Field(default=30, ge=0)
+    max_retries_per_user_hour: int = Field(default=30, ge=0)
+    max_conversations_per_user_hour: int = Field(default=60, ge=0)
 
     @model_validator(mode="after")
     def hosted_services_use_https(self) -> Self:

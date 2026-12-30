@@ -1,10 +1,19 @@
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { WorkspaceShell } from "@/features/workspace/workspace-shell";
 import { ApiError, type Schemas, type Workspace } from "@/lib/api/client";
 import { serverApi } from "@/lib/api/server";
+import { serverEnv } from "@/lib/env";
+import { workspaceSlug } from "@/lib/workspace-address";
 
 export default async function WorkspaceLayout({ params, children }: LayoutProps<"/org/[slug]">) {
-  const { slug } = await params;
+  const slug = workspaceSlug({
+    host: (await headers()).get("host") ?? "",
+    pathSlug: (await params).slug,
+    appHost: new URL(serverEnv().APP_URL).host,
+    workspaceDomain: process.env.WORKSPACE_DOMAIN,
+  });
+  if (!slug) notFound();
   let workspace: Workspace;
   let me: Schemas["MeOut"];
   try {

@@ -4,6 +4,7 @@ from knowledgeos_db import tenant_session
 from knowledgeos_db.session import SessionFactory
 from sqlalchemy.exc import IntegrityError
 
+from app.core.config import ApiSettings
 from app.core.dependencies import CurrentUser, Workspace
 from app.core.errors import ApiError
 from app.core.pagination import Page, PageRequest, to_page
@@ -16,6 +17,7 @@ from app.schemas.identity import (
     SlugAvailability,
     WorkspaceOut,
 )
+from app.services.limits import Action, spend
 
 RESERVED_SLUGS = frozenset(
     (
@@ -52,7 +54,7 @@ async def check_slug(sessions: SessionFactory, user: CurrentUser, slug: str) -> 
 
 
 async def create(
-    sessions: SessionFactory, user: CurrentUser, body: OrganizationCreate
+    sessions: SessionFactory, user: CurrentUser, settings: ApiSettings, body: OrganizationCreate
 ) -> WorkspaceOut:
     taken = ApiError(409, "slug_taken", "That address is already in use")
     if body.slug in RESERVED_SLUGS:
@@ -60,6 +62,7 @@ async def create(
     tenant_id = uuid4()
     try:
         async with tenant_session(sessions, user_id=user.id, tenant_id=tenant_id) as session:
+            await spend(session, user.id, settings, Action.organization)
             await organizations.create(session, tenant_id, body.name, body.slug)
             await organizations.add_member(session, tenant_id, user.id, Role.owner)
             await audit.record(

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Field, FormError, SubmitButton } from "@/components/form";
 import { api, ApiError, messageOf, type Schemas, type Workspace } from "@/lib/api/client";
 import { slugFrom, SLUG_PATTERN } from "./slug";
+import { workspacePath } from "@/lib/workspace-address";
 
 function useSettled(value: string, delay = 300): string {
   const [settled, setSettled] = useState(value);
@@ -32,7 +33,7 @@ export function CreateOrganization({ baseUrl }: { baseUrl: string }) {
   });
   const create = useMutation({
     mutationFn: () => api<Workspace>("/orgs", "POST", { name, slug }),
-    onSuccess: (org) => router.push(`/org/${org.slug}`),
+    onSuccess: (org) => router.push(workspacePath(org.slug)),
   });
 
   const status = slug === settled ? availability.data?.status : undefined;

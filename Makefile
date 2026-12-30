@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup services migrate dev api-types lint format types ask eval eval-answers test test-py test-web test-e2e build check cf-build
+.PHONY: help setup services migrate dev api-types lint format types ask eval eval-answers eval-injection audit test test-py test-web test-e2e build check cf-build
 
 PY := .venv/bin
 WEB := npm --prefix apps/web
@@ -52,6 +52,12 @@ eval: services ## Measure search quality with the real models (not while tests r
 
 eval-answers: services ## Measure answers too. Uses about a quarter of Groq's daily requests
 	$(PY)/python tests/evaluation/run.py --answers
+
+eval-injection: services ## Documents that try to take over the model. Uses about 15 Groq requests
+	$(PY)/python tests/evaluation/injection.py
+
+audit: ## Known vulnerabilities and licences of every package. Asks osv.dev
+	$(PY)/python scripts/audit.py
 
 test: test-py test-web ## Python and web unit tests
 

@@ -20,6 +20,7 @@ import { Composer } from "./composer";
 import { SourcePanel, type OpenSource } from "./source-panel";
 import { useAsk, type Live } from "./use-ask";
 import { failedAnswerText, problemText } from "./wording";
+import { workspacePath } from "@/lib/workspace-address";
 
 export function ChatPage() {
   const { slug } = useWorkspace().workspace;
@@ -33,12 +34,12 @@ export function ChatPage() {
 
   const startNew = () => {
     setFresh(({ count }) => ({ count: count + 1, id: null }));
-    router.push(`/org/${slug}/chat`);
+    router.push(workspacePath(slug, "chat"));
   };
   const onCreated = useCallback(
     (created: string) => {
       setFresh(({ count }) => ({ count, id: created }));
-      window.history.replaceState(null, "", `/org/${slug}/chat/${created}`);
+      window.history.replaceState(null, "", workspacePath(slug, `chat/${created}`));
     },
     [slug],
   );
@@ -85,7 +86,7 @@ function ChatHistory({
             {items.map((item) => (
               <li key={item.id}>
                 <Link
-                  href={`/org/${slug}/chat/${item.id}`}
+                  href={workspacePath(slug, `chat/${item.id}`)}
                   onClick={onNavigate}
                   aria-current={item.id === current ? "page" : undefined}
                   title={item.title ?? undefined}
@@ -321,7 +322,7 @@ function AnswerNotices({
       {status === "insufficient_evidence" && (
         <Notice>
           Try searching in another collection, or{" "}
-          <Link href={`/org/${slug}/documents`} className="text-text underline underline-offset-4">
+          <Link href={workspacePath(slug, "documents")} className="text-text underline underline-offset-4">
             add a document
           </Link>{" "}
           that covers it.

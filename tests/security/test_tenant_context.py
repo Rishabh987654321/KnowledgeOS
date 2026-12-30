@@ -62,6 +62,7 @@ async def probe_table(owner_engine: AsyncEngine) -> AsyncIterator[None]:
             "ALTER TABLE rls_probe FORCE ROW LEVEL SECURITY",
             "CREATE POLICY tenant_isolation ON rls_probe USING (tenant_id = app_tenant_id())"
             " WITH CHECK (tenant_id = app_tenant_id())",
+            "GRANT SELECT, INSERT ON rls_probe TO knowledgeos_app, knowledgeos_worker",
         ):
             await connection.execute(text(statement))
     yield

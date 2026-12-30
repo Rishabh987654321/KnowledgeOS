@@ -82,6 +82,7 @@ export default defineConfig({
       env: {
         APP_URL: WEB,
         API_INTERNAL_URL: API,
+        STORAGE_URL: "http://localhost:8333",
         SUPABASE_URL: AUTH,
         SUPABASE_PUBLISHABLE_KEY: "e2e",
       },

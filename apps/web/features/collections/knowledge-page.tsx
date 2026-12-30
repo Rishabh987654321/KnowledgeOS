@@ -16,6 +16,7 @@ import {
   type Collection,
 } from "./api";
 import { CollectionDialog } from "./collection-dialog";
+import { workspacePath } from "@/lib/workspace-address";
 
 function Visibility({ value }: { value: Collection["visibility"] }) {
   const Icon = value === "private" ? Lock : Building2;
@@ -98,7 +99,7 @@ export function KnowledgePage() {
             <li key={collection.id} className={listRow}>
               <span className="min-w-0 flex-1 basis-48">
                 <Link
-                  href={`/org/${slug}/documents?collection=${collection.id}`}
+                  href={workspacePath(slug, `documents?collection=${collection.id}`)}
                   className="block truncate font-medium underline-offset-4 hover:underline"
                 >
                   {collection.name}

@@ -14,7 +14,7 @@ from uuid import UUID
 
 from knowledgeos_db.session import SessionFactory
 from knowledgeos_rag.citations import NO_ANSWER_TEXT, CitationStatus, check_citations
-from knowledgeos_rag.context import NO_ANSWER, Source, build_prompt
+from knowledgeos_rag.context import NO_ANSWER, Source, build_prompt, repeats_rules
 from knowledgeos_rag.embeddings import EmbeddingError
 from knowledgeos_rag.llm import (
     AnswerInterruptedError,
@@ -241,9 +241,14 @@ async def _answer(
                 continue
             tally.answered = True  # it can't be given back once part of it is shown
             text += piece
+            if repeats_rules(text[-500:]):
+                continue  # nothing more is shown, and the check below replaces the rest
             if ready := _showable(text)[shown:]:
                 shown += len(ready)
                 yield Token(ready)
+    if repeats_rules(text):
+        logger.warning("answer repeated the instructions")
+        text = NO_ANSWER
     checked = check_citations(text, {source.label for source in prompt.sources}, prompt.user)
     sources = {source.label: source for source in prompt.sources}
     yield Answer(

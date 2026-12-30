@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 
 from app.core.access import Access, collection_access
+from app.core.config import ApiSettings
 from app.core.dependencies import Workspace, ensure_role
 from app.core.errors import ApiError
 from app.core.pagination import Page, PageRequest, encode_cursor, to_page
@@ -17,6 +18,7 @@ from app.schemas.documents import (
     CollectionUpdate,
     PrivateCollectionOut,
 )
+from app.services.limits import Action, spend
 
 
 def not_found() -> ApiError:
@@ -109,8 +111,11 @@ def _explain(exc: IntegrityError) -> ApiError | None:
     return None
 
 
-async def create(workspace: Workspace, body: CollectionCreate) -> CollectionOut:
+async def create(
+    workspace: Workspace, settings: ApiSettings, body: CollectionCreate
+) -> CollectionOut:
     ensure_role(workspace.role, Role.member)
+    await spend(workspace.session, workspace.user.id, settings, Action.collection)
     try:
         collection_id = await collections.create(
             workspace.session,

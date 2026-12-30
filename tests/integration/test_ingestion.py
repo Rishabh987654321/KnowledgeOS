@@ -13,6 +13,7 @@ from documents import budget_xlsx, handbook_pdf, policy_docx
 from knowledgeos_common.scanner import NoScanner
 from knowledgeos_common.storage import S3Storage, StorageError, normalized_key, original_key
 from knowledgeos_db import create_session_factory, tenant_session
+from knowledgeos_db.session import SessionFactory
 from knowledgeos_rag.embeddings import (
     EmbeddingError,
     EmbeddingQuotaError,
@@ -41,8 +42,13 @@ class Uploaded:
         self.document_id = document_id
         self.version_id = version_id
 
-    async def sql(self, statement: str, **values: Any) -> Sequence[Row[Any]]:
-        async with tenant_session(self.tools.sessions, tenant_id=self.tenant_id) as session:
+    async def sql(
+        self, statement: str, *, sessions: SessionFactory | None = None, **values: Any
+    ) -> Sequence[Row[Any]]:
+        """As the worker, unless other sessions are given."""
+        async with tenant_session(
+            sessions or self.tools.sessions, tenant_id=self.tenant_id
+        ) as session:
             result: Any = await session.execute(
                 text(statement),
                 {"v": self.version_id, **values} if ":v" in statement else values,
@@ -359,11 +365,13 @@ async def test_a_job_lost_on_its_last_attempt_is_ended(upload: Uploader, tools: 
     assert await document.state() == ("failed", "worker_lost", "dead", None)
 
 
-async def new_version(document: Uploaded, tools: Tools, number: int, content: bytes) -> Uploaded:
-    """What uploading a replacement will do in phase 8."""
+async def new_version(
+    document: Uploaded, tools: Tools, app_engine: AsyncEngine, number: int, content: bytes
+) -> Uploaded:
+    """What uploading a replacement will do in phase 8. The app does it: the worker may not."""
     import hashlib
 
-    version = uuid4()
+    version, sessions = uuid4(), create_session_factory(app_engine)
     key = original_key(document.tenant_id, document.document_id, version)
     await tools.storage.write(key, content, content_type="text/plain")
     await document.sql(
@@ -371,6 +379,7 @@ async def new_version(document: Uploaded, tools: Tools, number: int, content: by
         " original_filename, mime_type, size_bytes, storage_key, content_hash, status, uploaded_by)"
         " SELECT :id, tenant_id, document_id, :n, 'a.txt', 'text/plain', 1, :key, :hash, 'queued',"
         " uploaded_by FROM document_versions WHERE id = :v",
+        sessions=sessions,
         id=version,
         n=number,
         key=key,
@@ -379,6 +388,7 @@ async def new_version(document: Uploaded, tools: Tools, number: int, content: by
     await document.sql(
         "INSERT INTO ingestion_jobs (tenant_id, document_id, version_id, kind)"
         " VALUES (:t, :d, :id, 'ingest')",
+        sessions=sessions,
         t=document.tenant_id,
         d=document.document_id,
         id=version,
@@ -387,11 +397,11 @@ async def new_version(document: Uploaded, tools: Tools, number: int, content: by
 
 
 async def test_a_failed_new_version_leaves_the_old_one_active(
-    upload: Uploader, tools: Tools
+    upload: Uploader, tools: Tools, app_engine: AsyncEngine
 ) -> None:
     first = await upload("a.txt", b"hello")
     await run_job(tools, await next_job(tools))
-    second = await new_version(first, tools, 2, b"  ")
+    second = await new_version(first, tools, app_engine, 2, b"  ")
     await run_job(tools, await next_job(tools))
     assert await second.state() == ("failed", "empty_document", "dead", False)
     assert await first.state() == READY
@@ -399,11 +409,11 @@ async def test_a_failed_new_version_leaves_the_old_one_active(
 
 
 async def test_a_slow_old_version_does_not_replace_a_newer_one(
-    upload: Uploader, tools: Tools
+    upload: Uploader, tools: Tools, app_engine: AsyncEngine
 ) -> None:
     first = await upload("a.txt", b"hello")
     slow = await next_job(tools)
-    second = await new_version(first, tools, 2, b"newer")
+    second = await new_version(first, tools, app_engine, 2, b"newer")
     await run_job(tools, await next_job(tools))
     assert await second.state() == READY
     await run_job(tools, slow)

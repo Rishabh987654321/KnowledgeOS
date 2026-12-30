@@ -94,7 +94,10 @@ async def _count_tokens(tools: Tools, job: Job, texts: list[str]) -> None:
     provider, model = tools.embeddings.provider, tools.embeddings.model
     async with tenant_session(tools.sessions, tenant_id=job.tenant_id) as session:
         await session.execute(
-            insert(UsageEvent).values(
+            # inline: don't ask for the new ID, because this role may not read the table.
+            insert(UsageEvent)
+            .inline()
+            .values(
                 tenant_id=job.tenant_id,
                 kind="embedding",
                 provider=provider,

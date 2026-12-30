@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from app.core.dependencies import AdminWorkspace, Membership, OwnerWorkspace
+from app.core.dependencies import AdminWorkspace, Membership, OwnerWorkspace, Settings
 from app.core.pagination import Page, Paging
 from app.schemas.identity import (
     InvitationCreate,
@@ -55,8 +55,10 @@ async def list_invitations(workspace: AdminWorkspace, page: Paging) -> Page[Invi
 
 
 @router.post("/invitations", status_code=201)
-async def create_invitation(workspace: AdminWorkspace, body: InvitationCreate) -> InvitationCreated:
-    return await invitations.invite(workspace, body)
+async def create_invitation(
+    workspace: AdminWorkspace, settings: Settings, body: InvitationCreate
+) -> InvitationCreated:
+    return await invitations.invite(workspace, settings, body)
 
 
 @router.delete("/invitations/{invitation_id}", status_code=204)

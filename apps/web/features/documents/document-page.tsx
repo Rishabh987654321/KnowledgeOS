@@ -12,6 +12,7 @@ import { useDocument, useDownload, useRetry, useVersions } from "./api";
 import { canTryAgain, failureReason } from "./failure";
 import { formatSize } from "./format";
 import { StatusLabel } from "./status-label";
+import { workspacePath } from "@/lib/workspace-address";
 
 export function DocumentPage({ id }: { id: string }) {
   const { slug } = useWorkspace().workspace;
@@ -35,7 +36,7 @@ export function DocumentPage({ id }: { id: string }) {
       <div className="space-y-2">
         <h1 className="text-xl font-medium">Document not found</h1>
         <p className="text-text-muted">It doesn&apos;t exist, or you don&apos;t have access to it.</p>
-        <Link href={`/org/${slug}/documents`} className="inline-block underline underline-offset-4">
+        <Link href={workspacePath(slug, "documents")} className="inline-block underline underline-offset-4">
           Back to documents
         </Link>
       </div>
@@ -62,7 +63,7 @@ export function DocumentPage({ id }: { id: string }) {
       "Collection",
       <Link
         key="collection"
-        href={`/org/${slug}/documents?collection=${collection_id}`}
+        href={workspacePath(slug, `documents?collection=${collection_id}`)}
         className="underline-offset-4 hover:underline"
       >
         {collection_name}

@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { createCollection, createOrganization, join, newPerson, unique } from "./helpers";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { createCollection, createOrganization, join, newPerson, test, unique } from "./helpers";
 
 const QUESTION = "How many days of annual leave do employees receive?";
 const FACT = "Employees receive twenty days of annual leave.";

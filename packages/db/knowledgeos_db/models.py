@@ -351,6 +351,19 @@ class ProviderDailyUsage(Base):
     tokens: Mapped[int] = mapped_column(BigInteger, server_default="0")
 
 
+class RateLimit(Base):
+    """Per person, across organizations. RLS shows each person only their own."""
+
+    __tablename__ = "rate_limits"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    action: Mapped[str] = mapped_column(Text, primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+    count: Mapped[int] = mapped_column(server_default="1")
+
+
 class Conversation(Base):
     """Visible only to its author, even to an owner."""
 

@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from app.core.dependencies import AdminWorkspace, Membership
+from app.core.dependencies import AdminWorkspace, Membership, Settings
 from app.core.pagination import Page, Paging
 from app.schemas.documents import (
     CollectionCreate,
@@ -24,8 +24,10 @@ async def list_collections(workspace: Membership, page: Paging) -> Page[Collecti
 
 
 @router.post("", status_code=201)
-async def create_collection(workspace: Membership, body: CollectionCreate) -> CollectionOut:
-    return await collections.create(workspace, body)
+async def create_collection(
+    workspace: Membership, settings: Settings, body: CollectionCreate
+) -> CollectionOut:
+    return await collections.create(workspace, settings, body)
 
 
 @router.get("/private")

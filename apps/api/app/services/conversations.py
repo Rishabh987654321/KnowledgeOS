@@ -2,11 +2,13 @@ from uuid import UUID
 
 from knowledgeos_db.models import Conversation, Message, MessageCitation
 
+from app.core.config import ApiSettings
 from app.core.dependencies import Workspace
 from app.core.errors import ApiError
 from app.core.pagination import Page, PageRequest, to_page
 from app.repositories import conversations
 from app.schemas.conversations import CitationOut, ConversationOut, MessageOut, SourceOut
+from app.services.limits import Action, spend
 
 
 async def find(workspace: Workspace, conversation_id: UUID, *, lock: bool = False) -> Conversation:
@@ -19,7 +21,8 @@ async def find(workspace: Workspace, conversation_id: UUID, *, lock: bool = Fals
     return found
 
 
-async def create(workspace: Workspace) -> ConversationOut:
+async def create(workspace: Workspace, settings: ApiSettings) -> ConversationOut:
+    await spend(workspace.session, workspace.user.id, settings, Action.conversation)
     created = await conversations.create(workspace.session, workspace.tenant_id, workspace.user.id)
     return ConversationOut.model_validate(created, from_attributes=True)
 

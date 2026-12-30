@@ -30,7 +30,9 @@ from worker.queue import claim
 from worker.runner import run_job
 
 ROOT = Path(__file__).resolve().parent.parent
-TEST_DATABASE = "knowledgeos_test"
+# Another name lets two halves of the suite run at the same time.
+TEST_DATABASE = os.environ.get("TEST_DATABASE", "knowledgeos_test")
+assert TEST_DATABASE.startswith("knowledgeos_test")
 URL_NAMES = ("DATABASE_URL", "WORKER_DATABASE_URL", "MIGRATION_DATABASE_URL")
 
 

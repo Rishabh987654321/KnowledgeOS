@@ -29,6 +29,7 @@ from app.repositories import audit, documents, organizations
 from app.schemas.documents import JobOut, UploadStart, UploadStarted
 from app.services.collections import require_access
 from app.services.documents import not_found, storage_unavailable
+from app.services.limits import Action, spend
 
 UPLOAD_LINK_SECONDS = 600
 
@@ -59,6 +60,7 @@ async def start(
             raise ApiError(
                 413, "file_too_large", f"Files can be up to {settings.max_upload_size_mb} MB"
             )
+        await spend(workspace.session, user.id, settings, Action.upload)
         # One at a time per organization, so uploads started together can't pass the limit.
         await organizations.lock(workspace.session, workspace.tenant_id)
         count = await documents.count_live(workspace.session, workspace.tenant_id)

@@ -52,6 +52,51 @@ INSERTS = {
 }
 # Private to their author, so being in the right tenant isn't enough to see them.
 PRIVATE_TO_AUTHOR = ("conversations", "messages", "message_citations")
+# Refused twice over: by RLS, and because this role has no such right at all.
+REFUSED = "row-level security|permission denied"
+# What each role may do. A new table starts with nothing, so it has to be added here on purpose.
+S, SI, SU, SIU, SID, SUD, ALL = (
+    {"SELECT"},
+    {"SELECT", "INSERT"},
+    {"SELECT", "UPDATE"},
+    {"SELECT", "INSERT", "UPDATE"},
+    {"SELECT", "INSERT", "DELETE"},
+    {"SELECT", "UPDATE", "DELETE"},
+    {"SELECT", "INSERT", "UPDATE", "DELETE"},
+)
+RIGHTS: dict[str, dict[str, set[str]]] = {
+    "knowledgeos_app": {
+        "users": SIU,
+        "organizations": SIU,
+        "organization_members": ALL,
+        "invitations": ALL,
+        "tenant_domains": S,
+        "audit_logs": SI,
+        "collections": ALL,
+        "collection_members": ALL,
+        "documents": ALL,
+        "document_versions": ALL,
+        "ingestion_jobs": SI,
+        "parent_sections": S,
+        "chunks": S,
+        "usage_events": ALL,
+        "provider_daily_usage": SIU,
+        "rate_limits": SIU,
+        "conversations": ALL,
+        "messages": ALL,
+        "message_citations": ALL,
+    },
+    "knowledgeos_worker": {
+        "ingestion_jobs": SU,
+        "documents": SUD,
+        "document_versions": SUD,
+        "parent_sections": SID,
+        "chunks": SID,
+        "message_citations": SU,
+        "usage_events": {"INSERT"},
+        "provider_daily_usage": SIU,
+    },
+}
 # The worker claims jobs from every tenant, so it sees them all. Tested on its own below.
 WORKER_SEES_ALL = {"ingestion_jobs"}
 # Tables that hold no tenant data. Adding one here needs a reason in docs/Database.md.
@@ -67,9 +112,10 @@ class Seed:
 
 
 @pytest.fixture
-async def seed(app_engine: AsyncEngine, clean_database: None) -> Seed:
+async def seed(owner_engine: AsyncEngine, clean_database: None) -> Seed:
+    """As the owner, who is bound by RLS too: no runtime role may write to every table."""
     seed = Seed(uuid4(), uuid4(), uuid4(), uuid4())
-    factory = create_session_factory(app_engine)
+    factory = create_session_factory(owner_engine)
     for tenant, user in ((seed.a, seed.user_a), (seed.b, seed.user_b)):
         async with tenant_session(factory, tenant_id=tenant, user_id=user) as session:
             await session.execute(
@@ -102,6 +148,38 @@ async def test_only_listed_tables_lack_rls(owner_engine: AsyncEngine) -> None:
         assert set(unprotected) == NO_RLS
 
 
+async def test_each_role_has_only_the_rights_it_needs(owner_engine: AsyncEngine) -> None:
+    async with owner_engine.connect() as connection:
+        rows = await connection.execute(
+            text(
+                "SELECT grantee, table_name, privilege_type"
+                " FROM information_schema.role_table_grants WHERE table_schema = 'public'"
+                " AND grantee <> 'knowledgeos_owner'"
+            )
+        )
+        found: dict[str, dict[str, set[str]]] = {}
+        for role, table, right in rows:
+            found.setdefault(role, {}).setdefault(table, set()).add(right)
+    assert found == RIGHTS
+
+
+async def test_people_see_and_change_only_their_own_limits(
+    app_engine: AsyncEngine, seed: Seed
+) -> None:
+    factory = create_session_factory(app_engine)
+    add = text("INSERT INTO rate_limits (user_id, action) VALUES (:user, 'upload')")
+    async with tenant_session(factory, user_id=seed.user_a) as session:
+        await session.execute(add, {"user": seed.user_a})
+    for other in (seed.user_b, None):
+        async with tenant_session(factory, tenant_id=seed.a, user_id=other) as session:
+            assert list(await session.scalars(text("SELECT user_id FROM rate_limits"))) == []
+            changed: Any = await session.execute(text("UPDATE rate_limits SET count = 0"))
+            assert changed.rowcount == 0
+    with pytest.raises(ProgrammingError, match="row-level security"):
+        async with tenant_session(factory, user_id=seed.user_b) as session:
+            await session.execute(add, {"user": seed.user_a})
+
+
 def test_every_tenant_model_is_covered_here() -> None:
     tenant_tables = {t.name for t in Base.metadata.tables.values() if "tenant_id" in t.columns}
     assert tenant_tables == set(INSERTS)
@@ -118,6 +196,12 @@ async def test_rows_stay_in_their_tenant(
             assert set(tenants) == {seed.a, seed.b}
         return
     factory = create_session_factory(role_engine)
+    role = "knowledgeos_worker" if "worker_engine" in request.node.name else "knowledgeos_app"
+    if "SELECT" not in RIGHTS[role].get(table, set()):
+        with pytest.raises(ProgrammingError, match="permission denied"):
+            async with tenant_session(factory, tenant_id=seed.a, user_id=seed.user_a) as session:
+                await session.execute(text(f"SELECT 1 FROM {table}"))  # noqa: S608
+        return
     column = "id" if table == "organizations" else "tenant_id"
     query = text(f"SELECT {column} FROM {table}")  # noqa: S608
     async with factory() as session:
@@ -133,7 +217,7 @@ async def test_cannot_insert_for_another_tenant(
     app_engine: AsyncEngine, seed: Seed, table: str
 ) -> None:
     factory = create_session_factory(app_engine)
-    with pytest.raises(ProgrammingError, match="row-level security"):
+    with pytest.raises(ProgrammingError, match=REFUSED):
         async with tenant_session(factory, tenant_id=seed.a, user_id=seed.user_a) as session:
             await session.execute(text(INSERTS[table]), values(INSERTS[table], seed.b, seed.user_a))
 
@@ -148,15 +232,11 @@ async def test_cannot_change_or_delete_another_tenants_rows(
             "UPDATE organization_members SET role = 'owner' WHERE tenant_id = :b",
             "DELETE FROM organization_members WHERE tenant_id = :b",
             "UPDATE organizations SET name = 'taken over' WHERE id = :b",
-            "DELETE FROM organizations WHERE id = :b",
             "DELETE FROM invitations WHERE tenant_id = :b",
             "UPDATE collections SET visibility = 'org' WHERE tenant_id = :b",
             "DELETE FROM collection_members WHERE tenant_id = :b",
             "UPDATE documents SET title = 'x' WHERE tenant_id = :b",
             "UPDATE document_versions SET status = 'failed' WHERE tenant_id = :b",
-            "DELETE FROM ingestion_jobs WHERE tenant_id = :b",
-            "UPDATE parent_sections SET content = 'x' WHERE tenant_id = :b",
-            "UPDATE chunks SET content = 'x' WHERE tenant_id = :b",
             "DELETE FROM usage_events WHERE tenant_id = :b",
             "UPDATE conversations SET title = 'x' WHERE tenant_id = :b",
             "UPDATE messages SET content = 'x' WHERE tenant_id = :b",
@@ -164,6 +244,16 @@ async def test_cannot_change_or_delete_another_tenants_rows(
         ):
             result: Any = await session.execute(text(statement), {"b": seed.b})
             assert result.rowcount == 0, statement
+    # Nobody may do these through the app, not even in their own organization.
+    for forbidden in (
+        "DELETE FROM organizations WHERE id = :b",
+        "DELETE FROM ingestion_jobs WHERE tenant_id = :b",
+        "UPDATE parent_sections SET content = 'x' WHERE tenant_id = :b",
+        "UPDATE chunks SET content = 'x' WHERE tenant_id = :b",
+    ):
+        with pytest.raises(ProgrammingError, match="permission denied"):
+            async with tenant_session(factory, tenant_id=seed.a) as session:
+                await session.execute(text(forbidden), {"b": seed.b})
     with pytest.raises(ProgrammingError, match="row-level security"):
         async with tenant_session(factory, tenant_id=seed.a) as session:
             await session.execute(
@@ -298,4 +388,6 @@ async def test_the_worker_can_clear_citations_but_not_read_messages(
     async with tenant_session(factory, tenant_id=seed.a) as session:
         cleared: Any = await session.execute(text("UPDATE message_citations SET snippet = NULL"))
         assert cleared.rowcount == 1  # not the other tenant's
-        assert list(await session.scalars(text("SELECT content FROM messages"))) == []
+    with pytest.raises(ProgrammingError, match="permission denied"):
+        async with tenant_session(factory, tenant_id=seed.a) as session:
+            await session.execute(text("SELECT content FROM messages"))

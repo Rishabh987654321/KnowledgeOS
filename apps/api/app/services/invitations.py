@@ -6,6 +6,7 @@ from uuid import UUID
 from knowledgeos_db import tenant_session
 from knowledgeos_db.session import SessionFactory
 
+from app.core.config import ApiSettings
 from app.core.dependencies import CurrentUser, Workspace
 from app.core.errors import ApiError
 from app.core.identity_provider import IdentityProvider
@@ -13,6 +14,7 @@ from app.core.pagination import Page, PageRequest, to_page
 from app.core.roles import Role
 from app.repositories import audit, invitations, organizations
 from app.schemas.identity import InvitationCreate, InvitationCreated, InvitationOut, WorkspaceOut
+from app.services.limits import Action, spend
 from app.services.team import lock_team
 
 VALID_FOR = timedelta(days=7)
@@ -28,11 +30,14 @@ async def list_pending(workspace: Workspace, page: PageRequest) -> Page[Invitati
     return to_page(list(rows), page, item=InvitationOut, key=("created_at", "id"))
 
 
-async def invite(workspace: Workspace, body: InvitationCreate) -> InvitationCreated:
+async def invite(
+    workspace: Workspace, settings: ApiSettings, body: InvitationCreate
+) -> InvitationCreated:
     await lock_team(workspace, Role.admin)
     session, tenant_id = workspace.session, workspace.tenant_id
     if await organizations.has_member_with_email(session, tenant_id, body.email):
         raise ApiError(409, "already_member", "That person is already in this organization")
+    await spend(session, workspace.user.id, settings, Action.invitation)
     # Inviting someone again replaces the old link.
     await invitations.delete_pending(session, tenant_id, email=body.email)
     token = secrets.token_urlsafe(32)

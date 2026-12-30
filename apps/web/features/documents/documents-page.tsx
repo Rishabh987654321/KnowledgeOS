@@ -11,6 +11,7 @@ import { failureReason } from "./failure";
 import { formatSize } from "./format";
 import { StatusLabel, STATUSES } from "./status-label";
 import { Uploader } from "./uploader";
+import { workspacePath } from "@/lib/workspace-address";
 
 export function DocumentsPage({ initialCollection }: { initialCollection: string }) {
   const { slug, role } = useWorkspace().workspace;
@@ -82,7 +83,7 @@ export function DocumentsPage({ initialCollection }: { initialCollection: string
             ) : role !== "viewer" && collections.isSuccess ? (
               <>
                 Documents live in collections.{" "}
-                <Link href={`/org/${slug}/knowledge`} className="text-text underline underline-offset-4">
+                <Link href={workspacePath(slug, "knowledge")} className="text-text underline underline-offset-4">
                   Create a collection
                 </Link>{" "}
                 first.
@@ -111,7 +112,7 @@ export function DocumentsPage({ initialCollection }: { initialCollection: string
                   <tr key={document.id}>
                     <td className="px-4 py-3">
                       <Link
-                        href={`/org/${slug}/documents/${document.id}`}
+                        href={workspacePath(slug, `documents/${document.id}`)}
                         title={document.latest_version.original_filename}
                         className="block truncate font-medium underline-offset-4 hover:underline"
                       >

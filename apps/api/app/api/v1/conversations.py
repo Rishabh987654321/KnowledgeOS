@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Path, Request
 from fastapi.responses import StreamingResponse
 
-from app.core.dependencies import Membership, User
+from app.core.dependencies import Membership, Settings, User
 from app.core.pagination import Page, Paging
 from app.schemas.conversations import (
     ConversationOut,
@@ -30,8 +30,8 @@ async def list_conversations(workspace: Membership, page: Paging) -> Page[Conver
 
 
 @router.post("", status_code=201)
-async def create_conversation(workspace: Membership) -> ConversationOut:
-    return await conversations.create(workspace)
+async def create_conversation(workspace: Membership, settings: Settings) -> ConversationOut:
+    return await conversations.create(workspace, settings)
 
 
 @router.get("/{conversation_id}")

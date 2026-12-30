@@ -4,11 +4,13 @@ from knowledgeos_db.models import IngestionJob
 from sqlalchemy.exc import IntegrityError
 
 from app.core.access import Access
+from app.core.config import ApiSettings
 from app.core.dependencies import Workspace
 from app.core.errors import ApiError
 from app.repositories import audit, documents
 from app.schemas.documents import JobOut
 from app.services.collections import require_access
+from app.services.limits import Action, spend
 
 
 async def _find(workspace: Workspace, job_id: UUID, minimum: Access) -> IngestionJob:
@@ -30,7 +32,7 @@ async def get(workspace: Workspace, job_id: UUID) -> JobOut:
     return JobOut.model_validate(await _find(workspace, job_id, Access.read), from_attributes=True)
 
 
-async def retry(workspace: Workspace, job_id: UUID) -> JobOut:
+async def retry(workspace: Workspace, settings: ApiSettings, job_id: UUID) -> JobOut:
     job = await _find(workspace, job_id, Access.write)
     running = ApiError(409, "job_already_running", "This document is already being processed")
     if job.version_id is None or job.status == "succeeded":
@@ -38,6 +40,7 @@ async def retry(workspace: Workspace, job_id: UUID) -> JobOut:
     latest = await documents.latest_job(workspace.session, workspace.tenant_id, job.version_id)
     if job.status != "dead" or latest is None or latest.id != job.id:
         raise running
+    await spend(workspace.session, workspace.user.id, settings, Action.retry)
     try:
         again = await documents.queue_again(workspace.session, workspace.tenant_id, job)
     except IntegrityError as exc:

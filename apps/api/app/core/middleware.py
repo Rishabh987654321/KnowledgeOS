@@ -11,6 +11,45 @@ from app.core.errors import error_response
 logger = logging.getLogger("app.request")
 
 
+# Files go straight to storage, so everything sent here is a small piece of JSON.
+MAX_BODY_BYTES = 128 * 1024
+
+
+class BodyLimitMiddleware:
+    """Refuses a large body before anything reads it into memory, even without a login."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        body = b""
+        more = True
+        while more:
+            message = await receive()
+            if message["type"] != "http.request":  # they left before sending it all
+                return
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > MAX_BODY_BYTES:
+                response = error_response(413, "request_too_large", "This request is too large")
+                response.headers["Connection"] = "close"
+                await response(scope, receive, send)
+                return
+        given = False
+
+        async def replay() -> Message:
+            nonlocal given
+            if given:
+                return await receive()
+            given = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
 class RequestContextMiddleware:
     """Gives each request an ID, logs it, and turns unexpected errors into a plain 500.
 
@@ -37,7 +76,10 @@ class RequestContextMiddleware:
             if message["type"] == "http.response.start":
                 response_started = True
                 status = message["status"]
-                MutableHeaders(scope=message)["X-Request-ID"] = request_id
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-ID"] = request_id
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers.setdefault("Cache-Control", "no-store")
             await send(message)
 
         try:

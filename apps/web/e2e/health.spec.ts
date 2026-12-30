@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers";
 
 test("shows live API and database health through the proxy", async ({ page }) => {
   await page.goto("/status");

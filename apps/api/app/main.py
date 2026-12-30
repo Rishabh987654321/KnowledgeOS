@@ -13,7 +13,7 @@ from app.api.v1 import account, collections, conversations, documents, health, j
 from app.core.config import ApiSettings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.identity_provider import SupabaseIdentityProvider
-from app.core.middleware import RequestContextMiddleware
+from app.core.middleware import BodyLimitMiddleware, RequestContextMiddleware
 from app.core.tokens import TokenVerifier, fetch_keys_from
 from app.services.answering import Asker
 from app.services.chat import Chat, RunningAnswers
@@ -61,7 +61,8 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         issuer=settings.auth_issuer_url,
         publishable_key=settings.supabase_publishable_key,
     )
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(BodyLimitMiddleware)
+    app.add_middleware(RequestContextMiddleware)  # added last, so it runs first
     register_error_handlers(app)
     for router in (
         health.router,

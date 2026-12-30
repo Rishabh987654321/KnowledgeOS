@@ -2,13 +2,17 @@ import asyncio
 import os
 import signal
 import sys
+from collections.abc import AsyncIterator
 from pathlib import Path
 from uuid import UUID
 
+import pytest
 from knowledgeos_db import create_session_factory, tenant_session
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from support import Org, create_collection, storage_settings, upload_document
+
+STARTED: list[asyncio.subprocess.Process] = []
 
 
 async def start(cwd: Path, url: str) -> asyncio.subprocess.Process:
@@ -23,9 +27,22 @@ async def start(cwd: Path, url: str) -> asyncio.subprocess.Process:
     }
     if url:
         env["WORKER_DATABASE_URL"] = url
-    return await asyncio.create_subprocess_exec(
+    process = await asyncio.create_subprocess_exec(
         sys.executable, "-m", "worker.main", cwd=cwd, env=env, stderr=asyncio.subprocess.PIPE
     )
+    STARTED.append(process)
+    return process
+
+
+@pytest.fixture(autouse=True)
+async def no_worker_left_behind() -> AsyncIterator[None]:
+    """A failed test must not leave one running: it would take jobs from the tests after it."""
+    yield
+    while STARTED:
+        process = STARTED.pop()
+        if process.returncode is None:
+            process.kill()
+            await process.communicate()
 
 
 async def test_starts_and_stops_cleanly(migrated: dict[str, str], tmp_path: Path) -> None:

@@ -1,7 +1,36 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, test as base, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { AUTH } from "../playwright.config";
 
 export const PASSWORD = "correct horse battery";
+
+/** What the content policy blocked in the current test. */
+export const blocked: string[] = [];
+
+async function watch(context: BrowserContext) {
+  await context.exposeFunction("reportBlocked", (what: string) => blocked.push(what));
+  await context.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      const report = (window as unknown as { reportBlocked: (what: string) => void }).reportBlocked;
+      report(`${event.effectiveDirective} ${event.blockedURI} ${event.sourceFile}:${event.lineNumber}`);
+    });
+  });
+}
+
+/** Every browser test also proves that the content policy blocks nothing the app needs. */
+export const test = base.extend<{ policy: void }>({
+  context: async ({ context }, provide) => {
+    await watch(context);
+    await provide(context);
+  },
+  policy: [
+    async ({}, provide) => {
+      blocked.length = 0;
+      await provide();
+      expect(blocked).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
 
 export function unique(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -16,7 +45,9 @@ export async function openEmailedLink(page: Page, email: string) {
 
 /** A new person in their own browser, signed up and confirmed. */
 export async function newPerson(browser: Browser, email = `${unique("p")}@people.test`) {
-  const page = await (await browser.newContext()).newPage();
+  const context = await browser.newContext();
+  await watch(context);
+  const page = await context.newPage();
   await page.goto("/signup");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("New password").fill(PASSWORD);

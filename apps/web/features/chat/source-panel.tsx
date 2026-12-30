@@ -11,6 +11,7 @@ import { useDownload } from "@/features/documents/api";
 import { ApiError, messageOf } from "@/lib/api/client";
 import { useSource } from "./api";
 import { pageText } from "./citations";
+import { workspacePath } from "@/lib/workspace-address";
 
 export type OpenSource = { messageId: string; sourceId: string };
 
@@ -80,7 +81,7 @@ function Content({ slug, conversationId, messageId, sourceId }: OpenSource & { s
         >
           Download file
         </Button>
-        <Link href={`/org/${slug}/documents/${document_id}`} className="underline underline-offset-4">
+        <Link href={workspacePath(slug, `documents/${document_id}`)} className="underline underline-offset-4">
           Open document
         </Link>
         <FormError>{download.error && messageOf(download.error)}</FormError>

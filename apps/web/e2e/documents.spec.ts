@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
-import { createCollection, createOrganization, join, newPerson, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createCollection, createOrganization, join, newPerson, test, unique } from "./helpers";
 
 const pdf = (name: string, text = "%PDF-1.7\nhello") => ({
   name,

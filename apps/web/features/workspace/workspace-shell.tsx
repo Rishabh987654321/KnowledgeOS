@@ -20,6 +20,7 @@ import { logOut } from "@/features/auth/actions";
 import type { Schemas, Workspace } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { useWorkspace, WorkspaceContext } from "./context";
+import { workspacePath } from "@/lib/workspace-address";
 
 // Dashboard and Usage join this list as they are built.
 const NAVIGATION = [
@@ -49,7 +50,7 @@ function OrganizationSwitcher() {
         <DropdownMenuGroup>
           <DropdownMenuLabel>Your organizations</DropdownMenuLabel>
           {me.memberships.map((org) => (
-            <DropdownMenuItem key={org.slug} onClick={() => router.push(`/org/${org.slug}`)}>
+            <DropdownMenuItem key={org.slug} onClick={() => router.push(workspacePath(org.slug))}>
               <span className="truncate">{org.name}</span>
               {org.slug === workspace.slug && (
                 <Check aria-label="Current" size={16} className="ml-auto" />
@@ -75,7 +76,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <nav aria-label="Main">
         <ul className="space-y-1">
           {NAVIGATION.filter((item) => isAdmin || !item.adminOnly).map((item) => {
-            const href = `/org/${workspace.slug}/${item.path}`;
+            const href = workspacePath(workspace.slug, item.path);
             const active = pathname.startsWith(href);
             return (
               <li key={item.path}>
@@ -121,7 +122,7 @@ export function WorkspaceShell({
 }) {
   const [open, setOpen] = useState(false);
   // Chat fills the window and scrolls inside, so that the question box stays in view.
-  const fullHeight = usePathname().startsWith(`/org/${workspace.slug}/chat`);
+  const fullHeight = usePathname().startsWith(workspacePath(workspace.slug, "chat"));
   const isAdmin = workspace.role === "owner" || workspace.role === "admin";
   return (
     <WorkspaceContext value={{ workspace, me, isAdmin }}>

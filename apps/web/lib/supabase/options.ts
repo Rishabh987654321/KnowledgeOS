@@ -6,11 +6,14 @@ import { serverEnv } from "@/lib/env";
  * never see a token.
  */
 export function sessionCookieOptions(): CookieOptionsWithName {
+  const secure = serverEnv().APP_URL.startsWith("https://");
   return {
-    name: "kos-session",
+    // Browsers accept __Host- only over https and from this exact host, so another subdomain
+    // can't plant a session here.
+    name: secure ? "__Host-kos-session" : "kos-session",
     httpOnly: true,
     sameSite: "lax",
-    secure: serverEnv().APP_URL.startsWith("https://"),
+    secure,
     path: "/",
   };
 }

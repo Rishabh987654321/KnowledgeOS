@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from app.core.dependencies import Membership
+from app.core.dependencies import Membership, Settings
 from app.schemas.documents import JobOut
 from app.services import jobs
 
@@ -15,5 +15,5 @@ async def get_job(workspace: Membership, job_id: UUID) -> JobOut:
 
 
 @router.post("/{job_id}/retry", status_code=202)
-async def retry_job(workspace: Membership, job_id: UUID) -> JobOut:
-    return await jobs.retry(workspace, job_id)
+async def retry_job(workspace: Membership, settings: Settings, job_id: UUID) -> JobOut:
+    return await jobs.retry(workspace, settings, job_id)

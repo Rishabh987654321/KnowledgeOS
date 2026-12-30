@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createOrganization, logIn, newPerson, openEmailedLink, PASSWORD, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createOrganization, logIn, newPerson, openEmailedLink, PASSWORD, test, unique } from "./helpers";
 
 test("invite someone, change their role, then remove them", async ({ browser }) => {
   const owner = await newPerson(browser);
