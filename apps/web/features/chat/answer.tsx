@@ -101,7 +101,10 @@ export function SourceCards({
               </button>
             ) : (
               <p className="flex gap-3 rounded-xl border p-3 text-text-muted">
-                <span>{number}</span> This source is no longer available to you
+                <span>{number}</span>{" "}
+                {source.deleted
+                  ? "This source was deleted"
+                  : "This source is no longer available to you"}
               </p>
             )}
           </li>

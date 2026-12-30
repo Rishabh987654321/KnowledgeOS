@@ -6,15 +6,17 @@ from fastapi import APIRouter, Query
 from app.core.dependencies import Files, Membership, Sessions, Settings, User
 from app.core.pagination import Page, Paging
 from app.schemas.documents import (
+    ActiveVersion,
     DocumentOut,
     DownloadUrl,
     JobOut,
+    ReplacementStart,
     UploadStart,
     UploadStarted,
     VersionOut,
     VersionStatus,
 )
-from app.services import documents, uploads
+from app.services import documents, lifecycle, uploads
 
 router = APIRouter(prefix="/orgs/{slug}/documents", tags=["documents"])
 
@@ -45,6 +47,37 @@ async def complete_upload(
     slug: str, version_id: UUID, sessions: Sessions, user: User, files: Files, settings: Settings
 ) -> JobOut:
     return await uploads.complete(slug, sessions, user, files, settings, version_id)
+
+
+@router.post("/{document_id}/uploads", status_code=201)
+async def start_replacement(
+    slug: str,
+    document_id: UUID,
+    sessions: Sessions,
+    user: User,
+    files: Files,
+    settings: Settings,
+    body: ReplacementStart,
+) -> UploadStarted:
+    """Then complete it like any other upload."""
+    return await uploads.replace(slug, sessions, user, files, settings, document_id, body)
+
+
+@router.put("/{document_id}/active-version")
+async def set_active_version(
+    workspace: Membership, document_id: UUID, body: ActiveVersion
+) -> DocumentOut:
+    return await lifecycle.activate(workspace, document_id, body.version_id)
+
+
+@router.post("/{document_id}/reindex", status_code=202)
+async def reindex_document(workspace: Membership, settings: Settings, document_id: UUID) -> JobOut:
+    return await lifecycle.reindex(workspace, settings, document_id)
+
+
+@router.delete("/{document_id}", status_code=202)
+async def delete_document(workspace: Membership, document_id: UUID) -> JobOut:
+    return await lifecycle.delete(workspace, document_id)
 
 
 @router.get("/{document_id}")

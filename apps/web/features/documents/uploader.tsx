@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import type { Collection } from "@/features/collections/api";
 import { messageOf } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
-import { canRetry, FileUpload } from "./upload";
+import { ACCEPTED, canRetry, FileUpload } from "./upload";
 
 const AT_ONCE = 3;
 
@@ -77,7 +77,7 @@ export function Uploader({
   function add(files: FileList | null) {
     const added = Array.from(files ?? []).map((file): Item => ({
       id: crypto.randomUUID(),
-      upload: new FileUpload(slug, collectionId, file),
+      upload: new FileUpload(slug, { collectionId }, file),
       state: "waiting",
       percent: 0,
     }));
@@ -127,7 +127,7 @@ export function Uploader({
           multiple
           hidden
           aria-label="Files to upload"
-          accept=".pdf,.docx,.xlsx,.txt,.md,.markdown"
+          accept={ACCEPTED}
           onChange={(event) => {
             add(event.target.files);
             event.target.value = ""; // so the same file can be chosen again

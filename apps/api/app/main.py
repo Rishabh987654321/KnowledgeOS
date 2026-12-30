@@ -9,7 +9,16 @@ from knowledgeos_common.storage import open_storage
 from knowledgeos_db import create_engine, create_session_factory
 from knowledgeos_rag.providers import open_providers
 
-from app.api.v1 import account, collections, conversations, documents, health, jobs, workspace
+from app.api.v1 import (
+    account,
+    collections,
+    conversations,
+    documents,
+    health,
+    jobs,
+    reports,
+    workspace,
+)
 from app.core.config import ApiSettings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.identity_provider import SupabaseIdentityProvider
@@ -72,6 +81,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         documents.router,
         jobs.router,
         conversations.router,
+        reports.router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

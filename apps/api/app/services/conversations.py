@@ -69,7 +69,7 @@ async def messages(
     items = [
         message_out(
             row,
-            [citation_out(c, c_available) for c, c_available in cited if c.message_id == row.id],
+            [citation_out(*found) for found in cited if found[0].message_id == row.id],
             lost=row.status == "streaming" and not answering,
         )
         for row in rows
@@ -92,9 +92,9 @@ def message_out(message: Message, cited: list[CitationOut], *, lost: bool = Fals
     )
 
 
-def citation_out(citation: MessageCitation, available: bool) -> CitationOut:
+def citation_out(citation: MessageCitation, available: bool, deleted: bool) -> CitationOut:
     if not available:
-        return CitationOut(source_id=citation.source_label, available=False)
+        return CitationOut(source_id=citation.source_label, available=False, deleted=deleted)
     return CitationOut(
         source_id=citation.source_label,
         available=True,

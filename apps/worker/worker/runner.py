@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from worker.ingest import Tools, ingest
 from worker.queue import Job, JobQueue, LeaseLostError, fail, give_back, renew, retry_later
+from worker.remove import remove_document
 
 logger = logging.getLogger("worker.jobs")
 
@@ -48,7 +49,12 @@ async def run_job(tools: Tools, job: Job) -> None:
 
 async def _with_lease(tools: Tools, job: Job) -> None:
     """Does the work while renewing the lease, and stops at once if the lease is lost."""
-    work = asyncio.create_task(ingest(tools, job))
+    doing = (
+        remove_document(tools.sessions, tools.storage, job)
+        if job.kind == "delete"
+        else ingest(tools, job)
+    )
+    work = asyncio.create_task(doing)
     lease = asyncio.create_task(_keep_lease(tools, job))
     try:
         await asyncio.wait((work, lease), return_when=asyncio.FIRST_COMPLETED)

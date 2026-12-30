@@ -265,7 +265,9 @@ async def test_losing_access_hides_old_sources_and_brings_no_old_evidence_back(
     _, answer = await history(viewer, chat)
     [citation] = answer["citations"]
     assert citation["available"] is False
-    assert {k for k, v in citation.items() if v is not None} == {"source_id", "available"}
+    assert citation["deleted"] is False
+    shown = {k for k, v in citation.items() if v is not None}
+    assert shown == {"source_id", "available", "deleted"}
     again = parse((await send(viewer, chat, "And for how many working days again?")).text)[-1][1]
     assert again["citation_status"] == "insufficient_evidence"
 

@@ -41,7 +41,7 @@ test("upload files, refuse a fake one, then download", async ({ browser }) => {
   await expect(page.getByRole("heading", { name: "Roadmap" })).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download" }).click(),
+    page.getByRole("button", { name: "Download", exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toBe("Roadmap.pdf");
   expect(await readFile(await download.path(), "utf8")).toBe("%PDF-1.7\nhello");

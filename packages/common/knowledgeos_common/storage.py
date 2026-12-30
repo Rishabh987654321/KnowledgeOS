@@ -6,6 +6,7 @@ Never call these inside a database transaction.
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Protocol
 from urllib.parse import quote
 from uuid import UUID
@@ -43,6 +44,12 @@ class StoredObject:
     etag: str
 
 
+@dataclass(frozen=True)
+class StoredFile:
+    key: str
+    modified: datetime
+
+
 def version_prefix(tenant_id: UUID, document_id: UUID, version_id: UUID) -> str:
     """Keys use internal IDs only, never a filename or anything else a person typed."""
     return f"{tenant_id}/documents/{document_id}/versions/{version_id}"
@@ -73,6 +80,7 @@ class Storage(Protocol):
     async def write(self, key: str, content: bytes, *, content_type: str) -> None: ...
     async def copy(self, source: str, target: str, *, etag: str) -> None: ...
     async def delete(self, key: str) -> None: ...
+    def list_files(self) -> AsyncIterator[list[StoredFile]]: ...
 
 
 @asynccontextmanager
@@ -155,6 +163,17 @@ class S3Storage:
     async def delete(self, key: str) -> None:
         async with _errors():
             await self._client.delete_object(Bucket=self._bucket, Key=key)
+
+    async def list_files(self) -> AsyncIterator[list[StoredFile]]:
+        """Every file, a page at a time."""
+        after: dict[str, str] = {}
+        while True:
+            async with _errors():
+                page = await self._client.list_objects_v2(Bucket=self._bucket, **after)
+            yield [StoredFile(f["Key"], f["LastModified"]) for f in page.get("Contents", [])]
+            if not page.get("IsTruncated"):
+                return
+            after = {"ContinuationToken": page["NextContinuationToken"]}
 
 
 @asynccontextmanager

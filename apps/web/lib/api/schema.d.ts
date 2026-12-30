@@ -358,6 +358,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{slug}/documents/{document_id}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Replacement
+         * @description Then complete it like any other upload.
+         */
+        post: operations["start_replacement_api_v1_orgs__slug__documents__document_id__uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{slug}/documents/{document_id}/active-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Active Version */
+        put: operations["set_active_version_api_v1_orgs__slug__documents__document_id__active_version_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{slug}/documents/{document_id}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reindex Document */
+        post: operations["reindex_document_api_v1_orgs__slug__documents__document_id__reindex_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{slug}/documents/{document_id}": {
         parameters: {
             query?: never;
@@ -369,7 +423,8 @@ export interface paths {
         get: operations["get_document_api_v1_orgs__slug__documents__document_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Document */
+        delete: operations["delete_document_api_v1_orgs__slug__documents__document_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -531,6 +586,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{slug}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Usage */
+        get: operations["get_usage_api_v1_orgs__slug__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{slug}/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Audit Logs */
+        get: operations["list_audit_logs_api_v1_orgs__slug__audit_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -540,15 +629,59 @@ export interface components {
          * @enum {string}
          */
         Access: "read" | "write" | "manage";
+        /** ActiveVersion */
+        ActiveVersion: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /** AuditLogOut */
+        AuditLogOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Actor Email */
+            actor_email: string | null;
+            /** Action */
+            action: string;
+            /** Target Type */
+            target_type: string | null;
+            /** Target Id */
+            target_id: string | null;
+            /**
+             * Target Name
+             * @description Null when it is gone, or when you may not read the document.
+             */
+            target_name: string | null;
+            /** Details */
+            details: {
+                [key: string]: string;
+            };
+        };
         /**
          * CitationOut
-         * @description Without access to the document, only the label and `available: false` are sent.
+         * @description Without access to the document, only the label and whether it was deleted are sent.
          */
         CitationOut: {
             /** Source Id */
             source_id: string;
             /** Available */
             available: boolean;
+            /**
+             * Deleted
+             * @description Nobody can open it any more.
+             * @default false
+             */
+            deleted: boolean;
             /** Document Id */
             document_id?: string | null;
             /** Document Title */
@@ -703,6 +836,10 @@ export interface components {
             /** Current Version Id */
             current_version_id: string | null;
             latest_version: components["schemas"]["LatestVersion"];
+            reindex: components["schemas"]["Reindex"] | null;
+            access: components["schemas"]["Access"];
+            /** Can Delete */
+            can_delete: boolean;
         };
         /** DownloadUrl */
         DownloadUrl: {
@@ -831,7 +968,7 @@ export interface components {
              */
             status: "queued" | "running" | "succeeded" | "dead";
             /** Stage */
-            stage: ("validate" | "scan" | "parse" | "chunk" | "embed" | "index") | null;
+            stage: ("validate" | "scan" | "parse" | "chunk" | "embed" | "index") | ("citations" | "files" | "rows") | null;
             /** Attempt Count */
             attempt_count: number;
             /** Last Error Code */
@@ -979,6 +1116,13 @@ export interface components {
              */
             user_id: string;
         };
+        /** Page[AuditLogOut] */
+        Page_AuditLogOut_: {
+            /** Items */
+            items: components["schemas"]["AuditLogOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
         /** Page[CollectionListItem] */
         Page_CollectionListItem_: {
             /** Items */
@@ -1068,6 +1212,26 @@ export interface components {
             collection_ids?: string[] | null;
         };
         /**
+         * Reindex
+         * @description The active version is being processed again, or that failed. It works all the same.
+         */
+        Reindex: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Failed */
+            failed: boolean;
+        };
+        /** ReplacementStart */
+        ReplacementStart: {
+            /** Filename */
+            filename: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
          * Role
          * @enum {string}
          */
@@ -1121,15 +1285,15 @@ export interface components {
         };
         /** UploadStart */
         UploadStart: {
+            /** Filename */
+            filename: string;
+            /** Size Bytes */
+            size_bytes: number;
             /**
              * Collection Id
              * Format: uuid
              */
             collection_id: string;
-            /** Filename */
-            filename: string;
-            /** Size Bytes */
-            size_bytes: number;
         };
         /** UploadStarted */
         UploadStarted: {
@@ -1157,6 +1321,47 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+        };
+        /** UsageDay */
+        UsageDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Questions */
+            questions: number;
+            /**
+             * Answer Tokens
+             * @description Read and written by the answer model.
+             */
+            answer_tokens: number;
+            /**
+             * Search Tokens
+             * @description Used to index documents and to search them.
+             */
+            search_tokens: number;
+        };
+        /** UsageLimit */
+        UsageLimit: {
+            /** Used */
+            used: number;
+            /** Limit */
+            limit: number;
+        };
+        /**
+         * UsageOut
+         * @description Days start at 00:00 UTC. Every day is listed, also those without any use.
+         */
+        UsageOut: {
+            /** Days */
+            days: components["schemas"]["UsageDay"][];
+            questions_today: components["schemas"]["UsageLimit"];
+            documents: components["schemas"]["UsageLimit"];
+            /** Questions Per Person */
+            questions_per_person: number;
+            /** Stored Bytes */
+            stored_bytes: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -2117,6 +2322,110 @@ export interface operations {
             };
         };
     };
+    start_replacement_api_v1_orgs__slug__documents__document_id__uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplacementStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_active_version_api_v1_orgs__slug__documents__document_id__active_version_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveVersion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reindex_document_api_v1_orgs__slug__documents__document_id__reindex_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_document_api_v1_orgs__slug__documents__document_id__get: {
         parameters: {
             query?: never;
@@ -2136,6 +2445,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_document_api_v1_orgs__slug__documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
                 };
             };
             /** @description Validation Error */
@@ -2534,6 +2875,72 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_usage_api_v1_orgs__slug__usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_audit_logs_api_v1_orgs__slug__audit_logs_get: {
+        parameters: {
+            query?: {
+                area?: ("organization" | "member" | "ownership" | "invitation" | "collection" | "document") | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AuditLogOut_"];
                 };
             };
             /** @description Validation Error */

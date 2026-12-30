@@ -48,7 +48,7 @@ function Content({ slug, conversationId, messageId, sourceId }: OpenSource & { s
       <div className="space-y-4 p-4 pt-12">
         <SheetTitle>Source</SheetTitle>
         {gone ? (
-          <p>This source is no longer available to you.</p>
+          <p>This source was deleted, or is no longer available to you.</p>
         ) : (
           <LoadError error={source.error} retry={source.refetch} />
         )}

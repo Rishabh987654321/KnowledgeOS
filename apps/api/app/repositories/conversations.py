@@ -190,6 +190,21 @@ async def finish_answer(
     )
     if found is None:
         return False
+    # Shared locks: a document can't be deleted between this check and saving. Its delete job
+    # clears old citations, and would miss one that is saved after it ran.
+    cited = {citation.document_id for citation in citations}
+    live = set(
+        await session.scalars(
+            _live_documents(tenant_id)
+            .where(Document.id.in_(cited))
+            .order_by(Document.id)
+            .with_for_update(read=True)
+        )
+    )
+    for citation in citations:
+        if citation.document_id not in live:
+            citation.document_title = ""
+            citation.heading = citation.snippet = citation.page_start = citation.page_end = None
     session.add_all(citations)
     await touch(session, tenant_id, found)
     return True
@@ -235,14 +250,22 @@ def _readable_documents(tenant_id: UUID, user_id: UUID) -> Any:
     )
 
 
+def _live_documents(tenant_id: UUID) -> Any:
+    return select(Document.id).where(Document.tenant_id == tenant_id, Document.deleted_at.is_(None))
+
+
 async def citations(
     session: AsyncSession, tenant_id: UUID, user_id: UUID, message_ids: Sequence[UUID]
 ) -> Sequence[AnyRow]:
-    """Each with `available`: whether this person may read the document today."""
+    """Each with `available`: whether this person may read the document today, and `deleted`."""
     allowed = _readable_documents(tenant_id, user_id)
     rows: Sequence[AnyRow] = (
         await session.execute(
-            select(MessageCitation, MessageCitation.document_id.in_(allowed).label("available"))
+            select(
+                MessageCitation,
+                MessageCitation.document_id.in_(allowed).label("available"),
+                MessageCitation.document_id.not_in(_live_documents(tenant_id)).label("deleted"),
+            )
             .where(
                 MessageCitation.tenant_id == tenant_id, MessageCitation.message_id.in_(message_ids)
             )

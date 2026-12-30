@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from knowledgeos_common.scanner import Scanner
 from knowledgeos_common.storage import ObjectMissingError, Storage, normalized_key
+from knowledgeos_common.titles import title_from_filename
 from knowledgeos_db.models import Chunk, Document, DocumentVersion, ParentSection, UsageEvent
 from knowledgeos_db.session import SessionFactory, tenant_session
 from knowledgeos_db.usage import add_provider_usage
@@ -21,7 +22,7 @@ from knowledgeos_rag.chunking import Section, chunk_document
 from knowledgeos_rag.embeddings import EmbeddingProvider
 from knowledgeos_rag.sandbox import parse_safely
 from knowledgeos_rag.tokens import count_tokens
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, exists, insert, select, update
 
 from worker.queue import Job, enter_stage, finish, holding, set_version_status
 
@@ -37,6 +38,7 @@ class Tools:
 
 
 async def ingest(tools: Tools, job: Job) -> None:
+    assert job.version_id  # noqa: S101 -- only a delete has none
     async with holding(tools.sessions, job) as session:
         version = (
             await session.execute(
@@ -183,22 +185,30 @@ async def _activate(
         await session.execute(insert(ParentSection), section_rows)
         for start in range(0, len(chunk_rows), INSERT_BATCH):
             await session.execute(insert(Chunk), chunk_rows[start : start + INSERT_BATCH])
-        number = await session.scalar(
-            update(DocumentVersion)
-            .where(
-                DocumentVersion.tenant_id == job.tenant_id,
-                DocumentVersion.id == job.version_id,
+        version = (
+            await session.execute(
+                update(DocumentVersion)
+                .where(
+                    DocumentVersion.tenant_id == job.tenant_id,
+                    DocumentVersion.id == job.version_id,
+                )
+                .values(status="ready", error_code=None, page_count=page_count)
+                .returning(DocumentVersion.version_number, DocumentVersion.original_filename)
             )
-            .values(status="ready", error_code=None, page_count=page_count)
-            .returning(DocumentVersion.version_number)
-        )
-        active = await session.scalar(
-            select(DocumentVersion.version_number).where(
-                DocumentVersion.tenant_id == job.tenant_id,
-                DocumentVersion.id == document.current_version_id,
+        ).one()
+        # A slow older version must not replace a newer one, and processing a version again must
+        # not undo someone's choice of which one is active.
+        newest = not await session.scalar(
+            select(
+                exists().where(
+                    DocumentVersion.tenant_id == job.tenant_id,
+                    DocumentVersion.document_id == job.document_id,
+                    DocumentVersion.status == "ready",
+                    DocumentVersion.version_number > version.version_number,
+                )
             )
         )
-        # A slow older version must not replace a newer one that is already active.
-        if active is None or (number is not None and number > active):
+        if document.current_version_id is None or (newest and job.kind == "ingest"):
             document.current_version_id = job.version_id
+            document.title = title_from_filename(version.original_filename)
         await finish(session, job)

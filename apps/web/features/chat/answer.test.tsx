@@ -9,6 +9,7 @@ afterEach(cleanup);
 const source = (id: string, more: Partial<Citation> = {}): Citation => ({
   source_id: id,
   available: true,
+  deleted: false,
   document_id: "d",
   document_title: `Doc ${id}`,
   heading: "Leave",
@@ -69,5 +70,11 @@ describe("SourceCards", () => {
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);
     expect(items[0]).toBe("1Doc S2Leave · pages 2–3");
     expect(items[1]).toContain("This source is no longer available to you");
+  });
+
+  it("says when a source was deleted", () => {
+    const deleted = { source_id: "S1", available: false, deleted: true } as Citation;
+    render(<SourceCards text="A [S1]." citations={[deleted]} onOpen={() => {}} />);
+    expect(screen.getByRole("listitem").textContent).toContain("This source was deleted");
   });
 });

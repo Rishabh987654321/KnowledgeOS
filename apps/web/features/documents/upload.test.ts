@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const upload = () => new FileUpload("acme", "c1", new File(["x"], "a.pdf"));
+const upload = () => new FileUpload("acme", { collectionId: "c1" }, new File(["x"], "a.pdf"));
 const START = "POST /api/v1/orgs/acme/documents/uploads";
 const PUT = "PUT https://storage.test/one";
 const COMPLETE = `${START}/one/complete`;
@@ -85,7 +85,7 @@ test("an expired link or upload starts again", async () => {
 });
 
 test("an empty file never leaves the browser", async () => {
-  const empty = new FileUpload("acme", "c1", new File([], "a.pdf"));
+  const empty = new FileUpload("acme", { collectionId: "c1" }, new File([], "a.pdf"));
   await expect(empty.run(() => {})).rejects.toThrow("empty");
   expect(calls).toEqual([]);
 });

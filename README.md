@@ -2,7 +2,7 @@
 
 Organizations upload documents and ask questions. Answers come with citations you can check, and use only evidence the person asking is allowed to see.
 
-**Status:** phase 7 of 10 (multi-tenant hardening). Upload PDF, Word, Excel, text and Markdown files, then ask about them in AI Chat. Answers appear as they are written, with citations that open the passage they came from. See [docs/Phases.md](docs/Phases.md).
+**Status:** phase 8 of 10 (document lifecycle). Upload PDF, Word, Excel, text and Markdown files, then ask about them in AI Chat. Answers appear as they are written, with citations that open the passage they came from. See [docs/Phases.md](docs/Phases.md).
 
 ## Run it
 

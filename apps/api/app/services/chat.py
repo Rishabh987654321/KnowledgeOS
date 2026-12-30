@@ -100,7 +100,7 @@ async def _start(
     answer = await conversations.find_answer(session, tenant_id, asked.id) if asked else None
     if answer and answer.status == "complete":
         cited = await conversations.citations(session, tenant_id, workspace.user.id, [answer.id])
-        return message_out(answer, [citation_out(c, available) for c, available in cited])
+        return message_out(answer, [citation_out(*found) for found in cited])
     if await conversations.is_answering(session, tenant_id, conversation_id):
         raise ApiError(
             409, "message_in_progress", "Wait for the current answer to finish, or stop it"

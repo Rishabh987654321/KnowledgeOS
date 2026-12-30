@@ -391,3 +391,17 @@ async def test_the_worker_can_clear_citations_but_not_read_messages(
     with pytest.raises(ProgrammingError, match="permission denied"):
         async with tenant_session(factory, tenant_id=seed.a) as session:
             await session.execute(text("SELECT content FROM messages"))
+
+
+async def test_the_worker_learns_only_whether_an_organization_exists(
+    worker_engine: AsyncEngine, app_engine: AsyncEngine, seed: Seed
+) -> None:
+    factory = create_session_factory(worker_engine)
+    for tenant, known in ((seed.a, True), (uuid4(), False), (None, False)):
+        async with tenant_session(factory, tenant_id=tenant) as session:
+            assert await session.scalar(text("SELECT app_tenant_exists()")) is known
+            with pytest.raises(ProgrammingError, match="permission denied"):
+                await session.scalar(text("SELECT count(*) FROM organizations"))
+    async with app_engine.connect() as connection:
+        with pytest.raises(ProgrammingError, match="permission denied"):
+            await connection.scalar(text("SELECT app_tenant_exists()"))

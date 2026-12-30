@@ -65,7 +65,7 @@ def readable(user_id: UUID) -> ColumnElement[bool]:
     )
 
 
-def _granted(user_id: UUID) -> Any:
+def granted(user_id: UUID) -> Any:
     return (
         select(CollectionMember.access_level)
         .where(
@@ -91,7 +91,7 @@ async def get(
                 Collection.visibility,
                 Collection.created_by,
                 Collection.created_at,
-                _granted(user_id),
+                granted(user_id),
             ).where(Collection.tenant_id == tenant_id, Collection.id == collection_id)
         )
     ).one_or_none()
@@ -119,7 +119,7 @@ async def list_readable(
             Collection.visibility,
             Collection.created_by,
             Collection.created_at,
-            _granted(user_id),
+            granted(user_id),
             documents,
         )
         .where(Collection.tenant_id == tenant_id, readable(user_id))
@@ -141,7 +141,7 @@ async def list_private(
             Collection.name,
             Collection.created_at,
             User.email.label("created_by_email"),
-            _granted(user_id).label("access"),
+            granted(user_id).label("access"),
         )
         .join(User, User.id == Collection.created_by)
         .where(Collection.tenant_id == tenant_id, Collection.visibility == "private")

@@ -244,6 +244,7 @@ class IngestionJob(Base):
             postgresql_where=text(f"{LIVE} AND kind = 'delete'"),
         ),
         Index("ingestion_jobs_claim", "run_after", postgresql_where=text(LIVE)),
+        Index("ingestion_jobs_document_idx", "tenant_id", "document_id", "version_id"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)

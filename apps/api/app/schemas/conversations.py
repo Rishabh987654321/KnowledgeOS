@@ -20,10 +20,11 @@ class ConversationUpdate(BaseModel):
 
 
 class CitationOut(BaseModel):
-    """Without access to the document, only the label and `available: false` are sent."""
+    """Without access to the document, only the label and whether it was deleted are sent."""
 
     source_id: str
     available: bool
+    deleted: bool = Field(default=False, description="Nobody can open it any more.")
     document_id: UUID | None = None
     document_title: str | None = None
     heading: str | None = None

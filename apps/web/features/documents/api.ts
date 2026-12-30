@@ -11,6 +11,9 @@ export type Stage = NonNullable<Document["latest_version"]["stage"]>;
 
 const inProgress = (status: Status) => !["ready", "failed"].includes(status);
 
+export const isBusy = (document: Document) =>
+  inProgress(document.latest_version.status) || document.reindex?.failed === false;
+
 export const useDocuments = (
   slug: string,
   filters: { collection_id: string; status: string; q: string },
@@ -25,14 +28,20 @@ export const useDocument = (slug: string, id: string) =>
     queryKey: ["org", slug, "documents", id],
     queryFn: () => api<Document>(`/orgs/${slug}/documents/${id}`),
     refetchInterval: ({ state }) =>
-      state.data && inProgress(state.data.latest_version.status) ? RELOAD_MS : false,
+      state.data && isBusy(state.data) ? RELOAD_MS : false,
     retry: false,
   });
-/** `status` is part of the key, so the versions reload when the document's status changes. */
-export const useVersions = (slug: string, id: string, status?: Status) =>
+/** What is shown of the document is part of the key, so the versions reload when it changes. */
+export const useVersions = (slug: string, id: string, document?: Document) =>
   useQuery({
-    queryKey: ["org", slug, "documents", id, "versions", status],
-    enabled: Boolean(status),
+    queryKey: [
+      ...["org", slug, "documents", id, "versions"],
+      document?.latest_version.id,
+      document?.latest_version.status,
+      document?.current_version_id,
+    ],
+    placeholderData: (previous) => previous,
+    enabled: Boolean(document),
     queryFn: () => api<Version[]>(`/orgs/${slug}/documents/${id}/versions`),
     retry: false,
   });
@@ -43,6 +52,19 @@ export const useDownload = (slug: string, id: string) =>
       api<Schemas["DownloadUrl"]>(`/orgs/${slug}/documents/${id}/download-url?version_id=${versionId}`),
     // Storage answers with "attachment", so the page stays where it is.
     onSuccess: ({ url }) => window.location.assign(url),
+  });
+
+export const useActivate = (slug: string, id: string) =>
+  useOrgChange(slug, (versionId: string) =>
+    api<Document>(`/orgs/${slug}/documents/${id}/active-version`, "PUT", { version_id: versionId }),
+  );
+
+export const useReindex = (slug: string, id: string) =>
+  useOrgChange(slug, () => api<Schemas["JobOut"]>(`/orgs/${slug}/documents/${id}/reindex`, "POST"));
+
+export const useDeleteDocument = (slug: string) =>
+  useMutation({
+    mutationFn: (id: string) => api<Schemas["JobOut"]>(`/orgs/${slug}/documents/${id}`, "DELETE"),
   });
 
 export const useRetry = (slug: string) =>

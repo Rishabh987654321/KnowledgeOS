@@ -78,10 +78,13 @@ class CollectionMemberPut(BaseModel):
     access_level: Access
 
 
-class UploadStart(BaseModel):
-    collection_id: UUID
+class ReplacementStart(BaseModel):
     filename: Filename
     size_bytes: int = Field(ge=1)
+
+
+class UploadStart(ReplacementStart):
+    collection_id: UUID
 
 
 class UploadStarted(BaseModel):
@@ -92,7 +95,12 @@ class UploadStarted(BaseModel):
     expires_at: datetime
 
 
+class ActiveVersion(BaseModel):
+    version_id: UUID
+
+
 Stage = Literal["validate", "scan", "parse", "chunk", "embed", "index"]
+DeleteStage = Literal["citations", "files", "rows"]
 
 
 class JobOut(BaseModel):
@@ -101,7 +109,7 @@ class JobOut(BaseModel):
     version_id: UUID | None
     kind: Literal["ingest", "reindex", "delete"]
     status: Literal["queued", "running", "succeeded", "dead"]
-    stage: Stage | None
+    stage: Stage | DeleteStage | None
     attempt_count: int
     last_error_code: str | None
 
@@ -132,6 +140,13 @@ class LatestVersion(BaseModel):
     stage: Stage | None = Field(description="What the worker is doing, while it is processing.")
 
 
+class Reindex(BaseModel):
+    """The active version is being processed again, or that failed. It works all the same."""
+
+    job_id: UUID
+    failed: bool
+
+
 class DocumentOut(BaseModel):
     id: UUID
     title: str
@@ -140,6 +155,9 @@ class DocumentOut(BaseModel):
     created_at: datetime
     current_version_id: UUID | None
     latest_version: LatestVersion
+    reindex: Reindex | None
+    access: Access
+    can_delete: bool
 
 
 class DownloadUrl(BaseModel):

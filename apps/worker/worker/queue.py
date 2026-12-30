@@ -30,10 +30,9 @@ CLAIM = text("""
     WHERE id = (
       SELECT id FROM ingestion_jobs
       WHERE attempt_count < max_attempts AND run_after <= now()
-        AND kind IN ('ingest', 'reindex')
         AND (status = 'queued' OR (status = 'running' AND lease_expires_at < now()))
       ORDER BY run_after FOR UPDATE SKIP LOCKED LIMIT 1)
-    RETURNING id, tenant_id, document_id, version_id, attempt_count, max_attempts
+    RETURNING id, tenant_id, document_id, version_id, attempt_count, max_attempts, kind
 """)
 
 
@@ -46,9 +45,10 @@ class Job:
     id: UUID
     tenant_id: UUID
     document_id: UUID
-    version_id: UUID
+    version_id: UUID | None  # none when the whole document is deleted
     attempt: int
     max_attempts: int
+    kind: str
 
 
 class JobQueue(Protocol):
@@ -198,16 +198,14 @@ async def bury_lost_jobs(sessions: SessionFactory) -> int:
                     IngestionJob.version_id,
                     IngestionJob.attempt_count,
                     IngestionJob.max_attempts,
+                    IngestionJob.kind,
                 ).where(
                     IngestionJob.status == "running",
-                    IngestionJob.kind.in_(("ingest", "reindex")),
                     IngestionJob.lease_expires_at < func.now(),
                     IngestionJob.attempt_count >= IngestionJob.max_attempts,
                 )
             )
         ).all()
-    for job_id, tenant_id, document_id, version_id, attempt, max_attempts in lost:
-        assert version_id  # noqa: S101 -- only delete jobs have none
-        job = Job(job_id, tenant_id, document_id, version_id, attempt, max_attempts)
-        await fail(sessions, job, WORKER_LOST)
+    for row in lost:
+        await fail(sessions, Job(*row), WORKER_LOST)
     return len(lost)

@@ -34,7 +34,7 @@ async def spend(
         Action.invitation: (settings.max_invitations_per_user_hour, HOUR, "invitations"),
         Action.collection: (settings.max_collections_per_user_hour, HOUR, "collections"),
         Action.upload: (settings.max_uploads_per_user_hour, HOUR, "uploads"),
-        Action.retry: (settings.max_retries_per_user_hour, HOUR, "retries"),
+        Action.retry: (settings.max_retries_per_user_hour, HOUR, "retries and reindexing"),
         Action.conversation: (settings.max_conversations_per_user_hour, HOUR, "new chats"),
     }[action]
     used, seconds = await rate_limits.count(session, user_id, action, window)

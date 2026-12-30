@@ -120,6 +120,7 @@ export function DocumentsPage({ initialCollection }: { initialCollection: string
                       </Link>
                       {document.latest_version.status === "failed" && (
                         <span className="block text-xs text-text-muted">
+                          {document.current_version_id && "The new version didn't work, so the old one is still used. "}
                           {failureReason(document.latest_version.error_code)}
                         </span>
                       )}

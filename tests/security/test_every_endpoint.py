@@ -61,6 +61,16 @@ RULES = {
     ("GET", "/documents/{document_id}"): Rule(private=True),
     ("GET", "/documents/{document_id}/versions"): Rule(private=True),
     ("GET", "/documents/{document_id}/download-url"): Rule(private=True),
+    ("POST", "/documents/{document_id}/uploads"): Rule(
+        private=True, body={"filename": "a.pdf", "size_bytes": 5}
+    ),
+    ("PUT", "/documents/{document_id}/active-version"): Rule(
+        private=True, body={"version_id": "{version_id}"}
+    ),
+    ("POST", "/documents/{document_id}/reindex"): Rule(private=True),
+    ("DELETE", "/documents/{document_id}"): Rule(private=True),
+    ("GET", "/usage"): Rule("admin"),
+    ("GET", "/audit-logs"): Rule("admin"),
     ("GET", "/jobs/{job_id}"): Rule(private=True),
     ("POST", "/jobs/{job_id}/retry"): Rule(private=True),
     ("GET", "/conversations"): Rule(),

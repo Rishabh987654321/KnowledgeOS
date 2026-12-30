@@ -2,6 +2,8 @@ import { api, ApiError, type Schemas } from "@/lib/api/client";
 
 type Started = Schemas["UploadStarted"];
 
+export const ACCEPTED = ".pdf,.docx,.xlsx,.txt,.md,.markdown";
+
 /** Straight to storage. XMLHttpRequest, because fetch can't report upload progress. */
 function put(upload: Started, file: File, onProgress: (percent: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -34,23 +36,26 @@ export class FileUpload {
 
   constructor(
     private readonly slug: string,
-    private readonly collectionId: string,
+    private readonly target: { collectionId: string } | { documentId: string },
     readonly file: File,
   ) {}
 
   async run(onProgress: (percent: number) => void): Promise<void> {
     if (this.file.size === 0) throw new ApiError(422, "empty_file", "This file is empty");
-    const uploads = `/orgs/${this.slug}/documents/uploads`;
+    const documents = `/orgs/${this.slug}/documents`;
+    const file = { filename: this.file.name, size_bytes: this.file.size };
     if (!this.started || new Date(this.started.expires_at) <= new Date()) {
-      this.started = await api<Started>(uploads, "POST", {
-        collection_id: this.collectionId,
-        filename: this.file.name,
-        size_bytes: this.file.size,
-      });
+      this.started =
+        "documentId" in this.target
+          ? await api<Started>(`${documents}/${this.target.documentId}/uploads`, "POST", file)
+          : await api<Started>(`${documents}/uploads`, "POST", {
+              ...file,
+              collection_id: this.target.collectionId,
+            });
     }
     await put(this.started, this.file, onProgress);
     try {
-      await api(`${uploads}/${this.started.version_id}/complete`, "POST");
+      await api(`${documents}/uploads/${this.started.version_id}/complete`, "POST");
     } catch (error) {
       if (!resumable(error)) this.started = undefined;
       throw error;

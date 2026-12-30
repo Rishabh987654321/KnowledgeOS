@@ -2,12 +2,13 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
+from knowledgeos_common.titles import title_from_filename
 from knowledgeos_db.models import Collection, Document, DocumentVersion, IngestionJob
-from sqlalchemy import Row, delete, exists, func, select, tuple_, update
+from sqlalchemy import Row, delete, exists, func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import PageRequest
-from app.repositories.collections import UPLOAD_USABLE_FOR, live_document, readable
+from app.repositories.collections import UPLOAD_USABLE_FOR, granted, live_document, readable
 
 type AnyRow = Row[*tuple[Any, ...]]
 
@@ -21,12 +22,21 @@ async def count_live(session: AsyncSession, tenant_id: UUID) -> int:
     return count or 0
 
 
+def _shown_version() -> Any:
+    """A replacement that was started and never finished stops showing once it can't be finished."""
+    return or_(
+        DocumentVersion.status != "pending_upload",
+        DocumentVersion.created_at > func.now() - UPLOAD_USABLE_FOR,
+    )
+
+
 def _latest_version_id() -> Any:
     return (
         select(DocumentVersion.id)
         .where(
             DocumentVersion.tenant_id == Document.tenant_id,
             DocumentVersion.document_id == Document.id,
+            _shown_version(),
         )
         .order_by(DocumentVersion.version_number.desc())
         .limit(1)
@@ -45,6 +55,21 @@ def _latest_job(column: Any) -> Any:
         .order_by(IngestionJob.created_at.desc())
         .limit(1)
         .correlate(DocumentVersion)
+        .scalar_subquery()
+    )
+
+
+def _reindex_job(column: Any) -> Any:
+    """Of the active version's newest job. Its status is only of interest if it is a reindex."""
+    return (
+        select(column)
+        .where(
+            IngestionJob.tenant_id == Document.tenant_id,
+            IngestionJob.version_id == Document.current_version_id,
+        )
+        .order_by(IngestionJob.created_at.desc())
+        .limit(1)
+        .correlate(Document)
         .scalar_subquery()
     )
 
@@ -70,6 +95,12 @@ def _documents(tenant_id: UUID, user_id: UUID) -> Any:
             DocumentVersion.error_code,
             _latest_job(IngestionJob.id).label("job_id"),
             _latest_job(IngestionJob.stage).label("stage"),
+            _reindex_job(IngestionJob.id).label("reindex_id"),
+            _reindex_job(IngestionJob.kind).label("reindex_kind"),
+            _reindex_job(IngestionJob.status).label("reindex_status"),
+            Collection.visibility,
+            Collection.created_by,
+            granted(user_id),
         )
         .join(
             Collection,
@@ -124,7 +155,9 @@ async def list_versions(
         await session.scalars(
             select(DocumentVersion)
             .where(
-                DocumentVersion.tenant_id == tenant_id, DocumentVersion.document_id == document_id
+                DocumentVersion.tenant_id == tenant_id,
+                DocumentVersion.document_id == document_id,
+                _shown_version(),
             )
             .order_by(DocumentVersion.version_number.desc())
         )
@@ -138,6 +171,48 @@ async def create_with_version(
     await session.flush()
     session.add(version)
     await session.flush()
+
+
+async def lock(session: AsyncSession, tenant_id: UUID, document_id: UUID) -> bool:
+    found = await session.scalar(
+        select(Document.id)
+        .where(
+            Document.tenant_id == tenant_id,
+            Document.id == document_id,
+            Document.deleted_at.is_(None),
+        )
+        .with_for_update()
+    )
+    return found is not None
+
+
+async def add_version(session: AsyncSession, version: DocumentVersion) -> None:
+    """Numbers it after every other one, also one that isn't shown. Lock the document first."""
+    highest = await session.scalar(
+        select(func.max(DocumentVersion.version_number)).where(
+            DocumentVersion.tenant_id == version.tenant_id,
+            DocumentVersion.document_id == version.document_id,
+        )
+    )
+    version.version_number = (highest or 0) + 1
+    session.add(version)
+    await session.flush()
+
+
+async def set_active(session: AsyncSession, tenant_id: UUID, version: DocumentVersion) -> None:
+    await session.execute(
+        update(Document)
+        .where(Document.tenant_id == tenant_id, Document.id == version.document_id)
+        .values(current_version_id=version.id, title=title_from_filename(version.original_filename))
+    )
+
+
+async def hide(session: AsyncSession, tenant_id: UUID, document_id: UUID) -> None:
+    await session.execute(
+        update(Document)
+        .where(Document.tenant_id == tenant_id, Document.id == document_id)
+        .values(deleted_at=func.now())
+    )
 
 
 async def get_upload(
@@ -174,11 +249,15 @@ async def queue_version(
         .where(DocumentVersion.tenant_id == tenant_id, DocumentVersion.id == version.id)
         .values(status="queued", content_hash=content_hash)
     )
+    return await queue_job(session, tenant_id, version.document_id, version.id, kind="ingest")
+
+
+async def queue_job(
+    session: AsyncSession, tenant_id: UUID, document_id: UUID, version_id: UUID | None, *, kind: str
+) -> IngestionJob:
+    """A version can have only one live job: a second one fails on a unique index."""
     job = IngestionJob(
-        tenant_id=tenant_id,
-        document_id=version.document_id,
-        version_id=version.id,
-        kind="ingest",
+        tenant_id=tenant_id, document_id=document_id, version_id=version_id, kind=kind
     )
     session.add(job)
     await session.flush()
@@ -193,17 +272,8 @@ async def get_job(session: AsyncSession, tenant_id: UUID, job_id: UUID) -> Inges
 
 
 async def queue_again(session: AsyncSession, tenant_id: UUID, dead: IngestionJob) -> IngestionJob:
-    """A new job, so the failed one stays as history. A version can have only one live job: a
-    second request at the same moment fails on that unique index."""
-    job = IngestionJob(
-        tenant_id=tenant_id,
-        document_id=dead.document_id,
-        version_id=dead.version_id,
-        kind=dead.kind,
-    )
-    session.add(job)
-    await session.flush()
-    await session.refresh(job)
+    """A new job, so the failed one stays as history."""
+    job = await queue_job(session, tenant_id, dead.document_id, dead.version_id, kind=dead.kind)
     await session.execute(
         update(DocumentVersion)
         .where(

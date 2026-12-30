@@ -5,14 +5,25 @@ from uuid import UUID
 from knowledgeos_common.storage import Storage, StorageError
 from knowledgeos_db.session import SessionFactory
 
+from app.core.access import Access
 from app.core.dependencies import CurrentUser, Workspace, open_workspace
 from app.core.errors import ApiError
 from app.core.pagination import Page, PageRequest, encode_cursor
 from app.repositories import documents
-from app.schemas.documents import DocumentOut, DownloadUrl, LatestVersion, VersionOut
+from app.schemas.documents import DocumentOut, DownloadUrl, LatestVersion, Reindex, VersionOut
+from app.services.collections import access_of
 
 # A signed link can't be withdrawn, so it lives only long enough to start the download.
 DOWNLOAD_LINK_SECONDS = 60
+
+
+def may_delete(workspace: Workspace, document: Any) -> bool:
+    """Those who manage the collection, and whoever uploaded it while they can still write."""
+    access = access_of(workspace, document)
+    if access is None:
+        return False
+    mine: bool = document.uploaded_by == workspace.user.id
+    return access is Access.manage or (mine and access.at_least(Access.write))
 
 
 def not_found() -> ApiError:
@@ -28,7 +39,10 @@ def storage_unavailable() -> ApiError:
     )
 
 
-def _out(row: Any) -> DocumentOut:
+def _out(workspace: Workspace, row: Any) -> DocumentOut:
+    access = access_of(workspace, row)
+    assert access  # noqa: S101 -- only readable documents get here
+    reindexing = row.reindex_kind == "reindex" and row.reindex_status != "succeeded"
     return DocumentOut(
         id=row.id,
         title=row.title,
@@ -48,6 +62,11 @@ def _out(row: Any) -> DocumentOut:
             job_id=row.job_id,
             stage=row.stage if row.status == "processing" else None,
         ),
+        reindex=Reindex(job_id=row.reindex_id, failed=row.reindex_status == "dead")
+        if reindexing
+        else None,
+        access=access,
+        can_delete=may_delete(workspace, row),
     )
 
 
@@ -71,7 +90,7 @@ async def list_readable(
     shown = rows[: page.limit]
     more = len(rows) > page.limit
     return Page(
-        items=[_out(row) for row in shown],
+        items=[_out(workspace, row) for row in shown],
         next_cursor=encode_cursor(shown[-1].created_at, shown[-1].id) if more else None,
     )
 
@@ -86,7 +105,7 @@ async def _readable(workspace: Workspace, document_id: UUID) -> Any:
 
 
 async def get(workspace: Workspace, document_id: UUID) -> DocumentOut:
-    return _out(await _readable(workspace, document_id))
+    return _out(workspace, await _readable(workspace, document_id))
 
 
 async def versions(workspace: Workspace, document_id: UUID) -> list[VersionOut]:

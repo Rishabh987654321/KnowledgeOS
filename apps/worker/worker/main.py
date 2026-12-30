@@ -24,12 +24,14 @@ from worker.cleanup import remove_abandoned_uploads
 from worker.config import WorkerSettings
 from worker.ingest import Tools
 from worker.queue import LeaseLostError, PostgresJobQueue, bury_lost_jobs
+from worker.reconcile import remove_orphaned_files, restart_deletes
 from worker.runner import take_jobs
 
 logger = logging.getLogger("worker")
 
 UPLOAD_SWEEP_SECONDS = 600
 LOST_JOB_SWEEP_SECONDS = 60
+FILE_SWEEP_SECONDS = 6 * 3600
 
 
 async def sweep(tools: Tools) -> None:
@@ -38,8 +40,11 @@ async def sweep(tools: Tools) -> None:
     while True:
         try:
             await bury_lost_jobs(tools.sessions)
+            await restart_deletes(tools.sessions)
             if rounds % (UPLOAD_SWEEP_SECONDS // LOST_JOB_SWEEP_SECONDS) == 0:
                 await remove_abandoned_uploads(tools.sessions, tools.storage)
+            if rounds % (FILE_SWEEP_SECONDS // LOST_JOB_SWEEP_SECONDS) == 0:
+                await remove_orphaned_files(tools.sessions, tools.storage)
         except (StorageError, SQLAlchemyError, OSError, TimeoutError, LeaseLostError) as exc:
             logger.warning("cleanup failed", extra={"error_type": type(exc).__name__})
         rounds += 1
