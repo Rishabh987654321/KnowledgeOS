@@ -87,7 +87,9 @@ def role_engine(request: pytest.FixtureRequest) -> AsyncEngine:
 async def clean_database(owner_engine: AsyncEngine) -> AsyncIterator[None]:
     yield
     async with owner_engine.begin() as connection:
-        await connection.execute(text("TRUNCATE users, organizations CASCADE"))
+        await connection.execute(
+            text("TRUNCATE users, organizations, provider_daily_usage CASCADE"),
+        )
 
 
 @pytest.fixture

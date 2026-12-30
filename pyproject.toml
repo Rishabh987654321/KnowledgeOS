@@ -44,6 +44,10 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]
+# Joins two fixed pieces of SQL. Every value is a bound parameter.
+"apps/api/app/repositories/retrieval.py" = ["S608"]
+# Its made-up documents are prose, and the runner prints progress while it waits.
+"tests/evaluation/**" = ["S101", "S105", "S106", "ASYNC240"]
 
 [tool.mypy]
 strict = true

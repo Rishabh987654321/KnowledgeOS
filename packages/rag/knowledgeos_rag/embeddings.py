@@ -60,6 +60,8 @@ class EmbeddingRefusedError(EmbeddingError):
 
 class EmbeddingProvider(Protocol):
     @property
+    def provider(self) -> str: ...
+    @property
     def model(self) -> str: ...
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
@@ -91,6 +93,7 @@ def batches(texts: Sequence[str]) -> Iterator[list[str]]:
 
 
 class CloudflareEmbeddings:
+    provider = "cloudflare"
     model = MODEL
 
     def __init__(self, client: httpx.AsyncClient, account_id: str, *, pause: float = 1.0) -> None:
@@ -114,7 +117,7 @@ class CloudflareEmbeddings:
             if response is not None:
                 if response.is_success:
                     return check_vectors(_data(response), len(texts))
-                codes = _error_codes(response)
+                codes = error_codes(response)
                 if DAILY_QUOTA_USED in codes:
                     raise EmbeddingQuotaError
                 if response.status_code not in (408, 429) and response.status_code < 500:
@@ -128,7 +131,7 @@ class CloudflareEmbeddings:
         raise EmbeddingError
 
 
-def _json(response: httpx.Response) -> dict[str, Any]:
+def json_body(response: httpx.Response) -> dict[str, Any]:
     try:
         body = response.json()
     except ValueError:
@@ -137,17 +140,18 @@ def _json(response: httpx.Response) -> dict[str, Any]:
 
 
 def _data(response: httpx.Response) -> Any:
-    return (_json(response).get("result") or {}).get("data")
+    return (json_body(response).get("result") or {}).get("data")
 
 
-def _error_codes(response: httpx.Response) -> set[Any]:
-    errors = _json(response).get("errors") or []
+def error_codes(response: httpx.Response) -> set[Any]:
+    errors = json_body(response).get("errors") or []
     return {error.get("code") for error in errors if isinstance(error, dict)}
 
 
 class FakeEmbeddings:
     """Needs no network. Texts that share words get similar vectors, which is enough for tests."""
 
+    provider = "fake"
     model = "fake"
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
@@ -162,16 +166,20 @@ class FakeEmbeddings:
         return [value / length for value in vector]
 
 
+def cloudflare_client(settings: EmbeddingSettings) -> httpx.AsyncClient:
+    assert settings.cloudflare_api_token  # noqa: S101 -- checked when settings load
+    return httpx.AsyncClient(
+        base_url="https://api.cloudflare.com",
+        headers={"Authorization": f"Bearer {settings.cloudflare_api_token.get_secret_value()}"},
+        timeout=httpx.Timeout(60, connect=10),
+    )
+
+
 @asynccontextmanager
 async def open_embeddings(settings: EmbeddingSettings) -> AsyncIterator[EmbeddingProvider]:
     if settings.embedding_provider == "fake":
         yield FakeEmbeddings()
         return
     assert settings.cloudflare_account_id  # noqa: S101 -- checked when settings load
-    assert settings.cloudflare_api_token  # noqa: S101
-    async with httpx.AsyncClient(
-        base_url="https://api.cloudflare.com",
-        headers={"Authorization": f"Bearer {settings.cloudflare_api_token.get_secret_value()}"},
-        timeout=httpx.Timeout(60, connect=10),
-    ) as client:
+    async with cloudflare_client(settings) as client:
         yield CloudflareEmbeddings(client, settings.cloudflare_account_id)

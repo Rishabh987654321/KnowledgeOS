@@ -40,11 +40,22 @@ INSERTS = {
     "chunks": "INSERT INTO chunks (tenant_id, version_id, parent_section_id, chunk_index, content,"
     " token_count, embedding, embedding_model)"
     " VALUES (:tenant, :tenant, :tenant, 0, 'c', 1, array_fill(0.1, ARRAY[1024])::vector, 'm')",
+    "usage_events": "INSERT INTO usage_events (tenant_id, user_id, kind, provider, model)"
+    " VALUES (:tenant, :user, 'chat', 'p', 'm')",
+    "conversations": "INSERT INTO conversations (id, tenant_id, user_id)"
+    " VALUES (:tenant, :tenant, :user)",
+    "messages": "INSERT INTO messages (id, tenant_id, conversation_id, role, status)"
+    " VALUES (:tenant, :tenant, :tenant, 'user', 'complete')",
+    "message_citations": "INSERT INTO message_citations (tenant_id, message_id, source_label,"
+    " document_id, version_id, chunk_id, document_title)"
+    " VALUES (:tenant, :tenant, 'S1', :tenant, :tenant, :tenant, 't')",
 }
+# Private to their author, so being in the right tenant isn't enough to see them.
+PRIVATE_TO_AUTHOR = ("conversations", "messages", "message_citations")
 # The worker claims jobs from every tenant, so it sees them all. Tested on its own below.
 WORKER_SEES_ALL = {"ingestion_jobs"}
 # Tables that hold no tenant data. Adding one here needs a reason in docs/Database.md.
-NO_RLS = {"users", "alembic_version"}
+NO_RLS = {"users", "alembic_version", "provider_daily_usage"}
 
 
 @dataclass
@@ -60,7 +71,7 @@ async def seed(app_engine: AsyncEngine, clean_database: None) -> Seed:
     seed = Seed(uuid4(), uuid4(), uuid4(), uuid4())
     factory = create_session_factory(app_engine)
     for tenant, user in ((seed.a, seed.user_a), (seed.b, seed.user_b)):
-        async with tenant_session(factory, tenant_id=tenant) as session:
+        async with tenant_session(factory, tenant_id=tenant, user_id=user) as session:
             await session.execute(
                 text("INSERT INTO users (id, auth_subject, email) VALUES (:id, :s, :s)"),
                 {"id": user, "s": str(user)},
@@ -111,7 +122,7 @@ async def test_rows_stay_in_their_tenant(
     query = text(f"SELECT {column} FROM {table}")  # noqa: S608
     async with factory() as session:
         assert list(await session.scalars(query)) == []
-    async with tenant_session(factory, tenant_id=seed.a) as session:
+    async with tenant_session(factory, tenant_id=seed.a, user_id=seed.user_a) as session:
         assert set(await session.scalars(query)) == {seed.a}
     async with tenant_session(factory, tenant_id=uuid4(), user_id=uuid4()) as session:
         assert list(await session.scalars(query)) == []
@@ -146,6 +157,10 @@ async def test_cannot_change_or_delete_another_tenants_rows(
             "DELETE FROM ingestion_jobs WHERE tenant_id = :b",
             "UPDATE parent_sections SET content = 'x' WHERE tenant_id = :b",
             "UPDATE chunks SET content = 'x' WHERE tenant_id = :b",
+            "DELETE FROM usage_events WHERE tenant_id = :b",
+            "UPDATE conversations SET title = 'x' WHERE tenant_id = :b",
+            "UPDATE messages SET content = 'x' WHERE tenant_id = :b",
+            "UPDATE message_citations SET snippet = 'x' WHERE tenant_id = :b",
         ):
             result: Any = await session.execute(text(statement), {"b": seed.b})
             assert result.rowcount == 0, statement
@@ -256,3 +271,31 @@ async def test_a_document_cannot_point_at_another_documents_version(
                     text("UPDATE documents SET current_version_id = :v WHERE id = :id"),
                     {"v": version, "id": other},
                 )
+
+
+@pytest.mark.parametrize("table", PRIVATE_TO_AUTHOR)
+async def test_conversations_are_private_to_their_author(
+    app_engine: AsyncEngine, seed: Seed, table: str
+) -> None:
+    factory = create_session_factory(app_engine)
+    # A colleague, or nobody in particular, in the very same organization.
+    for colleague in (seed.user_b, None):
+        async with tenant_session(factory, tenant_id=seed.a, user_id=colleague) as session:
+            assert list(await session.scalars(text(f"SELECT id FROM {table}"))) == []  # noqa: S608
+            changed: Any = await session.execute(text(f"DELETE FROM {table}"))  # noqa: S608
+            assert changed.rowcount == 0
+        with pytest.raises(ProgrammingError, match="row-level security"):
+            async with tenant_session(factory, tenant_id=seed.a, user_id=colleague) as session:
+                await session.execute(
+                    text(INSERTS[table]), values(INSERTS[table], seed.a, seed.user_a)
+                )
+
+
+async def test_the_worker_can_clear_citations_but_not_read_messages(
+    worker_engine: AsyncEngine, seed: Seed
+) -> None:
+    factory = create_session_factory(worker_engine)
+    async with tenant_session(factory, tenant_id=seed.a) as session:
+        cleared: Any = await session.execute(text("UPDATE message_citations SET snippet = NULL"))
+        assert cleared.rowcount == 1  # not the other tenant's
+        assert list(await session.scalars(text("SELECT content FROM messages"))) == []

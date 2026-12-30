@@ -17,6 +17,14 @@ function testDatabase(name: string): string {
   return url.replace(/\/knowledgeos$/, "/knowledgeos_test");
 }
 
+// Browser tests never use a real provider, whatever is in .env.
+const fakes = {
+  EMBEDDING_PROVIDER: "fake",
+  LLM_PROVIDER: "fake",
+  LLM_FALLBACK_PROVIDER: "",
+  RERANKER_PROVIDER: "fake",
+};
+
 const server = { reuseExistingServer: false, timeout: 120_000 };
 
 export default defineConfig({
@@ -47,6 +55,7 @@ export default defineConfig({
         AUTH_JWKS_URL: `${AUTH}/auth/v1/.well-known/jwks.json`,
         SUPABASE_PUBLISHABLE_KEY: "e2e",
         S3_BUCKET: "knowledgeos-test",
+        ...fakes,
       },
     },
     {
@@ -58,7 +67,7 @@ export default defineConfig({
         APP_ENV: "test",
         WORKER_DATABASE_URL: testDatabase("WORKER_DATABASE_URL"),
         S3_BUCKET: "knowledgeos-test",
-        EMBEDDING_PROVIDER: "fake",
+        ...fakes,
       },
     },
     {

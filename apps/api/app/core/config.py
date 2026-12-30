@@ -4,10 +4,11 @@ from typing import Self
 from knowledgeos_common.scanner import ScannerSettings
 from knowledgeos_common.settings import AppEnv, load_settings
 from knowledgeos_common.storage import StorageSettings
+from knowledgeos_rag.providers import AnswerSettings
 from pydantic import Field, SecretStr, model_validator
 
 
-class ApiSettings(StorageSettings, ScannerSettings):
+class ApiSettings(StorageSettings, ScannerSettings, AnswerSettings):
     """Provider settings are added in the phase that first needs them."""
 
     database_url: SecretStr
@@ -18,6 +19,9 @@ class ApiSettings(StorageSettings, ScannerSettings):
     embedded_worker: bool = False
     max_upload_size_mb: int = Field(default=10, ge=1, le=100)
     max_documents_per_tenant: int = Field(default=20, ge=1)
+    max_chats_per_user_day: int = Field(default=10, ge=0)
+    max_chats_per_tenant_day: int = Field(default=20, ge=0)
+    max_chats_global_day: int = Field(default=60, ge=0)
 
     @model_validator(mode="after")
     def hosted_services_use_https(self) -> Self:

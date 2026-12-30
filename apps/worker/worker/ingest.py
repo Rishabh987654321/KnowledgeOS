@@ -13,12 +13,14 @@ from uuid import uuid4
 
 from knowledgeos_common.scanner import Scanner
 from knowledgeos_common.storage import ObjectMissingError, Storage, normalized_key
-from knowledgeos_db.models import Chunk, Document, DocumentVersion, ParentSection
-from knowledgeos_db.session import SessionFactory
+from knowledgeos_db.models import Chunk, Document, DocumentVersion, ParentSection, UsageEvent
+from knowledgeos_db.session import SessionFactory, tenant_session
+from knowledgeos_db.usage import add_provider_usage
 from knowledgeos_rag.blocks import DocumentError
 from knowledgeos_rag.chunking import Section, chunk_document
 from knowledgeos_rag.embeddings import EmbeddingProvider
 from knowledgeos_rag.sandbox import parse_safely
+from knowledgeos_rag.tokens import count_tokens
 from sqlalchemy import delete, insert, select, update
 
 from worker.queue import Job, enter_stage, finish, holding, set_version_status
@@ -80,9 +82,27 @@ async def ingest(tools: Tools, job: Job) -> None:
     await enter_stage(tools.sessions, job, "embed")
     texts = [section.embedding_text(chunk) for section in sections for chunk in section.chunks]
     vectors = await tools.embeddings.embed(texts)
+    await _count_tokens(tools, job, texts)
 
     await enter_stage(tools.sessions, job, "index")
     await _activate(tools, job, sections, vectors, parsed.page_count)
+
+
+async def _count_tokens(tools: Tools, job: Job, texts: list[str]) -> None:
+    """Uploads and questions share one free allowance. Every attempt counts, as it was spent."""
+    tokens = sum(await asyncio.to_thread(count_tokens, texts))
+    provider, model = tools.embeddings.provider, tools.embeddings.model
+    async with tenant_session(tools.sessions, tenant_id=job.tenant_id) as session:
+        await session.execute(
+            insert(UsageEvent).values(
+                tenant_id=job.tenant_id,
+                kind="embedding",
+                provider=provider,
+                model=model,
+                input_tokens=tokens,
+            )
+        )
+        await add_provider_usage(session, provider, model, tokens=tokens)
 
 
 async def _load(storage: Storage, key: str, content_hash: str | None) -> bytes:

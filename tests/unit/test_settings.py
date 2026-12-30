@@ -13,8 +13,21 @@ AUTH = {
     "S3_ENDPOINT_URL": "https://storage.test",
     "S3_ACCESS_KEY_ID": "id",
     "S3_SECRET_ACCESS_KEY": "secret",
+    "EMBEDDING_PROVIDER": "cloudflare",
+    "CLOUDFLARE_ACCOUNT_ID": "account",
+    "CLOUDFLARE_API_TOKEN": "hunter2",
+    "LLM_PROVIDER": "groq",
+    "GROQ_API_KEY": "hunter2",
 }
-NAMES = ("APP_ENV", "LOG_LEVEL", "DATABASE_URL", "EMBEDDED_WORKER", "SCANNER_PROVIDER")
+NAMES = (
+    "APP_ENV",
+    "LOG_LEVEL",
+    "DATABASE_URL",
+    "EMBEDDED_WORKER",
+    "SCANNER_PROVIDER",
+    "LLM_FALLBACK_PROVIDER",
+    "RERANKER_PROVIDER",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -48,9 +61,6 @@ def test_production_cannot_start_without_a_working_scanner(
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", URL)
     monkeypatch.setenv("WORKER_DATABASE_URL", URL)
-    monkeypatch.setenv("EMBEDDING_PROVIDER", "cloudflare")
-    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "hunter2")
     monkeypatch.setenv("APP_ENV", "demo")
     assert "hunter2" not in repr(load_settings(settings))
     monkeypatch.setenv("APP_ENV", "production")
@@ -82,3 +92,26 @@ def test_hosted_auth_must_use_https(monkeypatch: pytest.MonkeyPatch, name: str) 
     monkeypatch.setenv("APP_ENV", "demo")
     with pytest.raises(ConfigError, match=f"{name} must use https"):
         load_settings(ApiSettings)
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"GROQ_API_KEY": ""}, "GROQ_API_KEY is needed with LLM_PROVIDER=groq"),
+        ({"LLM_FALLBACK_PROVIDER": "groq"}, "must differ"),
+        ({"LLM_PROVIDER": "fake"}, "LLM_PROVIDER=fake is only for"),
+        ({"LLM_FALLBACK_PROVIDER": "fake"}, "LLM_FALLBACK_PROVIDER=fake is only for"),
+        ({"RERANKER_PROVIDER": "fake"}, "RERANKER_PROVIDER=fake is only for"),
+    ],
+)
+def test_answer_models_must_be_usable(
+    monkeypatch: pytest.MonkeyPatch, changes: dict[str, str], problem: str
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.setenv("APP_ENV", "demo")
+    load_settings(ApiSettings)
+    for name, value in changes.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(ConfigError, match=problem) as error:
+        load_settings(ApiSettings)
+    assert "hunter2" not in str(error.value)

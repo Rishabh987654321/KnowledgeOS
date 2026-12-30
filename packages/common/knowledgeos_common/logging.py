@@ -20,6 +20,9 @@ ALLOWED_FIELDS = (
     "job_id",
     "stage",
     "attempt",
+    "provider",
+    "input_tokens",
+    "output_tokens",
 )
 
 

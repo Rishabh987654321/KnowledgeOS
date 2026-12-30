@@ -1,6 +1,6 @@
 """Models mirror docs/Database.md. Constraints and RLS policies live in the migrations."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -322,3 +322,104 @@ class Chunk(Base):
             persisted=True,
         ),
     )
+
+
+class UsageEvent(Base):
+    __tablename__ = "usage_events"
+    __table_args__ = (Index("usage_events_tenant_id_created_at_idx", "tenant_id", "created_at"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(Text)
+    provider: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(Text)
+    input_tokens: Mapped[int] = mapped_column(server_default="0")
+    output_tokens: Mapped[int] = mapped_column(server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+
+
+class ProviderDailyUsage(Base):
+    """App-wide counters. No RLS by design: it holds no tenant data."""
+
+    __tablename__ = "provider_daily_usage"
+
+    provider: Mapped[str] = mapped_column(Text, primary_key=True)
+    model: Mapped[str] = mapped_column(Text, primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    requests: Mapped[int] = mapped_column(server_default="0")
+    tokens: Mapped[int] = mapped_column(BigInteger, server_default="0")
+
+
+class Conversation(Base):
+    """Visible only to its author, even to an owner."""
+
+    __tablename__ = "conversations"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        Index(
+            "conversations_tenant_id_user_id_updated_at_idx",
+            "tenant_id",
+            "user_id",
+            text("updated_at DESC"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        UniqueConstraint("conversation_id", "client_message_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "conversation_id"],
+            ["conversations.tenant_id", "conversations.id"],
+            ondelete="CASCADE",
+        ),
+        Index("messages_conversation_id_created_at_idx", "conversation_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    tenant_id: Mapped[UUID]
+    conversation_id: Mapped[UUID]
+    role: Mapped[str] = mapped_column(Text)
+    content: Mapped[str] = mapped_column(Text, server_default="")
+    status: Mapped[str] = mapped_column(Text)
+    citation_status: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    client_message_id: Mapped[UUID | None]  # set on user messages, makes retries safe
+    reply_to: Mapped[UUID | None] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+
+
+class MessageCitation(Base):
+    """A snapshot that must survive reindexing, so there is no foreign key to chunks."""
+
+    __tablename__ = "message_citations"
+    __table_args__ = (
+        UniqueConstraint("message_id", "source_label"),
+        ForeignKeyConstraint(
+            ["tenant_id", "message_id"], ["messages.tenant_id", "messages.id"], ondelete="CASCADE"
+        ),
+        Index("message_citations_tenant_id_document_id_idx", "tenant_id", "document_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    tenant_id: Mapped[UUID]
+    message_id: Mapped[UUID]
+    source_label: Mapped[str] = mapped_column(Text)
+    document_id: Mapped[UUID]
+    version_id: Mapped[UUID]
+    chunk_id: Mapped[UUID]
+    document_title: Mapped[str] = mapped_column(Text)
+    heading: Mapped[str | None] = mapped_column(Text)
+    page_start: Mapped[int | None]
+    page_end: Mapped[int | None]
+    snippet: Mapped[str | None] = mapped_column(Text)

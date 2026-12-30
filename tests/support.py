@@ -15,6 +15,7 @@ from app.core.tokens import TokenVerifier
 from app.main import create_app
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
+from knowledgeos_common.settings import AppEnv
 from knowledgeos_common.storage import StorageSettings
 from pydantic import SecretStr
 
@@ -82,6 +83,12 @@ def api_settings(database_url: str) -> ApiSettings:
         s3_bucket=storage.s3_bucket,
         s3_access_key_id=storage.s3_access_key_id,
         s3_secret_access_key=storage.s3_secret_access_key,
+        # Named here so that a developer's .env can never make tests use a real provider.
+        app_env=AppEnv.test,
+        embedding_provider="fake",
+        llm_provider="fake",
+        llm_fallback_provider=None,
+        reranker_provider="fake",
         max_upload_size_mb=1,
         max_documents_per_tenant=MAX_DOCUMENTS,
         database_url=SecretStr(database_url),

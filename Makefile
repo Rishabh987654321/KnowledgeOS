@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup services migrate dev api-types lint format types test test-py test-web test-e2e build check cf-build
+.PHONY: help setup services migrate dev api-types lint format types ask eval eval-answers test test-py test-web test-e2e build check cf-build
 
 PY := .venv/bin
 WEB := npm --prefix apps/web
@@ -42,6 +42,16 @@ types: ## mypy, tsc, and that the web app's API types are current
 	$(PY)/python scripts/export_openapi.py > apps/web/openapi.tmp.json
 	cd apps/web && npx openapi-typescript openapi.tmp.json -o lib/api/schema.d.ts --check && rm openapi.tmp.json
 	$(WEB) run types
+
+export Q EMAIL ORG
+ask: ## Ask about your documents, for example: make ask Q="How much leave do I get?"
+	@$(PY)/python scripts/ask.py
+
+eval: services ## Measure search quality with the real models (not while tests run)
+	$(PY)/python tests/evaluation/run.py
+
+eval-answers: services ## Measure answers too. Uses about a quarter of Groq's daily requests
+	$(PY)/python tests/evaluation/run.py --answers
 
 test: test-py test-web ## Python and web unit tests
 

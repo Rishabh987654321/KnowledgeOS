@@ -14,5 +14,9 @@ settings = ApiSettings(
     s3_endpoint_url="http://unused.invalid",
     s3_access_key_id=SecretStr("unused"),
     s3_secret_access_key=SecretStr("unused"),
+    embedding_provider="fake",
+    llm_provider="fake",
+    llm_fallback_provider=None,
+    reranker_provider="none",
 )
 print(json.dumps(create_app(settings).openapi(), indent=2))

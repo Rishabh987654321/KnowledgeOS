@@ -2,7 +2,7 @@
 
 Organizations upload documents and ask questions. Answers come with citations you can check, and use only evidence the person asking is allowed to see.
 
-**Status:** phase 2 of 10 (identity). You can sign up, create an organization and manage a team. There is no document upload yet. See [docs/Phases.md](docs/Phases.md).
+**Status:** phase 5 of 10 (answers). Uploaded PDF, Word, Excel, text and Markdown files are indexed, and `make ask` answers questions about them with citations. The chat screen comes next. See [docs/Phases.md](docs/Phases.md).
 
 ## Run it
 
@@ -11,26 +11,29 @@ You need Docker (running), [uv](https://docs.astral.sh/uv/), and Node.js 22.19 o
 ```
 make setup    # once: installs everything and creates .env with random local passwords
               # then fill in the Supabase values in .env (free project, used only for login)
-make dev      # starts the database, API, worker and web app
+              # and the Cloudflare and Groq values (free plans, for search and answers)
+make dev      # starts the database, file storage, API, worker and web app
 ```
 
 - Web: http://localhost:3000
 - API docs: http://localhost:8000/api/v1/docs
 
-Ctrl-C stops the web app, API and worker. The database keeps running; stop it with `docker compose stop`.
+Ctrl-C stops the web app, API and worker. The database and file storage keep running; stop them with `docker compose stop`.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `make check` | Lint, types and tests. Run before finishing a task |
+| `make ask Q="..."` | Ask a question about your uploaded documents, as one of your users |
+| `make eval` | Measure search quality with the real models. `make eval-answers` measures answers |
 | `make test-e2e` | Browser tests, with their own servers and a fake login service |
 | `make api-types` | Regenerate the web app's types after changing the API |
 | `make migrate` | Apply database migrations |
 | `make format` | Fix Python formatting |
 | `make cf-build` | Build the web app for Cloudflare Workers |
 
-Tests use a separate `knowledgeos_test` database and need no network or keys.
+Tests use a separate `knowledgeos_test` database and storage bucket, and need no network or keys.
 
 Database passwords are set when the database volume is first created. If you delete `.env`, the new passwords won't match. `docker compose down -v` resets this, and **deletes all local data**.
 

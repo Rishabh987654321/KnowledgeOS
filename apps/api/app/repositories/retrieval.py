@@ -1,0 +1,99 @@
+"""Search. The access rules are inside the SQL, so a forbidden chunk is never read at all."""
+
+from collections.abc import Sequence
+from uuid import UUID
+
+from knowledgeos_rag.retrieval import Candidate, fuse
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+# Shared by every query here. `:collection_ids` can only narrow it, never widen it.
+ALLOWED = """
+WITH allowed AS (
+  SELECT d.current_version_id AS version_id, d.id AS document_id, d.title
+  FROM documents d
+  JOIN collections c ON c.tenant_id = d.tenant_id AND c.id = d.collection_id
+  WHERE d.tenant_id = :tenant_id AND d.deleted_at IS NULL AND d.current_version_id IS NOT NULL
+    AND (CAST(:collection_ids AS uuid[]) IS NULL OR c.id = ANY(CAST(:collection_ids AS uuid[])))
+    AND (c.visibility = 'org' OR EXISTS (
+      SELECT 1 FROM collection_members cm
+      WHERE cm.tenant_id = c.tenant_id AND cm.collection_id = c.id AND cm.user_id = :user_id))
+)
+"""
+
+VECTOR = text(
+    ALLOWED
+    + """
+SELECT ch.id FROM chunks ch JOIN allowed a ON a.version_id = ch.version_id
+WHERE ch.tenant_id = :tenant_id AND ch.embedding_model = :embedding_model
+ORDER BY ch.embedding <=> CAST(:query_embedding AS vector), ch.id LIMIT :limit
+"""
+)
+
+# Matches any term, not all of them: a whole question rarely has every word in one chunk.
+KEYWORD = text(
+    ALLOWED
+    + """
+, q AS (
+  SELECT CAST(replace(CAST(plainto_tsquery('english', :query) AS text), '&', '|') AS tsquery) AS tsq
+)
+SELECT ch.id FROM chunks ch JOIN allowed a ON a.version_id = ch.version_id CROSS JOIN q
+WHERE ch.tenant_id = :tenant_id AND ch.search_vector @@ q.tsq
+ORDER BY ts_rank_cd(ch.search_vector, q.tsq) DESC, ch.id LIMIT :limit
+"""
+)
+
+LOAD = text(
+    ALLOWED
+    + """
+SELECT ch.id AS chunk_id, p.id AS section_id, a.document_id, a.version_id, a.title, ch.heading,
+       ch.page_start, ch.page_end, ch.content, p.content AS section_content,
+       p.page_start AS section_page_start, p.page_end AS section_page_end
+FROM chunks ch JOIN allowed a ON a.version_id = ch.version_id
+JOIN parent_sections p ON p.tenant_id = ch.tenant_id AND p.version_id = ch.version_id
+  AND p.id = ch.parent_section_id
+WHERE ch.tenant_id = :tenant_id AND ch.id = ANY(CAST(:chunk_ids AS uuid[]))
+"""
+)
+
+
+async def search(
+    session: AsyncSession,
+    tenant_id: UUID,
+    user_id: UUID,
+    *,
+    query: str,
+    embedding: Sequence[float] | None,
+    embedding_model: str,
+    collection_ids: Sequence[UUID] | None = None,
+    keywords: bool = True,
+    each: int = 40,
+    keep: int = 25,
+) -> list[Candidate]:
+    """Best first. Without an embedding it searches by keyword only."""
+    who = {
+        "tenant_id": tenant_id,
+        "user_id": user_id,
+        "collection_ids": None if collection_ids is None else list(collection_ids),
+    }
+    rankings = []
+    if embedding is not None:
+        found = await session.scalars(
+            VECTOR,
+            {
+                **who,
+                "embedding_model": embedding_model,
+                "query_embedding": str(list(embedding)),
+                "limit": each,
+            },
+        )
+        rankings.append(found.all())
+    if keywords:
+        found = await session.scalars(KEYWORD, {**who, "query": query, "limit": each})
+        rankings.append(found.all())
+    best = fuse(*rankings)[:keep]
+    if not best:
+        return []
+    rows = await session.execute(LOAD, {**who, "chunk_ids": best})
+    loaded = {row.chunk_id: Candidate(**row._mapping) for row in rows}
+    return [loaded[chunk_id] for chunk_id in best if chunk_id in loaded]
