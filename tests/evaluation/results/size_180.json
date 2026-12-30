@@ -1,0 +1,48 @@
+{
+  "order": {
+    "hybrid, reranker: title and path": {
+      "recall@5": 0.989,
+      "recall@10": 1.0,
+      "mrr": 0.925,
+      "ndcg@10": 0.944,
+      "in prompt": 0.989,
+      "facts": 0.989,
+      "tokens": 1067,
+      "better": 0,
+      "worse": 0
+    },
+    "vector, reranker: title and path": {
+      "recall@5": 1.0,
+      "recall@10": 1.0,
+      "mrr": 0.932,
+      "ndcg@10": 0.949,
+      "in prompt": 1.0,
+      "facts": 1,
+      "tokens": 1094,
+      "better": 3,
+      "worse": 0
+    },
+    "vector only": {
+      "recall@5": 0.953,
+      "recall@10": 0.979,
+      "mrr": 0.904,
+      "ndcg@10": 0.919,
+      "in prompt": 0.989,
+      "facts": 1,
+      "tokens": 1111,
+      "better": 9,
+      "worse": 10
+    },
+    "hybrid": {
+      "recall@5": 0.895,
+      "recall@10": 0.979,
+      "mrr": 0.773,
+      "ndcg@10": 0.82,
+      "in prompt": 0.947,
+      "facts": 0.958,
+      "tokens": 1177,
+      "better": 5,
+      "worse": 29
+    }
+  }
+}

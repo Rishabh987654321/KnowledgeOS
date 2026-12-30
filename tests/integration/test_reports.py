@@ -106,3 +106,32 @@ async def test_the_audit_log_says_who_did_what(acme: Org, globex: Org) -> None:
     first = await logs("?limit=2")
     second = await logs(f"?limit=2&cursor={first['next_cursor']}")
     assert len({item["id"] for item in first["items"] + second["items"]}) == 4
+
+
+async def test_the_dashboard_counts_only_what_its_reader_may_open(
+    acme: Org, globex: Org, owner_engine: AsyncEngine
+) -> None:
+    async def counts(org: Org, role: str) -> dict[str, int]:
+        response = await org[role].call("GET", f"{org.path}/dashboard", expect=200)
+        found: dict[str, int] = response.json()["documents"]
+        return {status: count for status, count in found.items() if count}
+
+    shared = await create_collection(acme)
+    private = await create_collection(acme, visibility="private")
+    await upload_document(acme, acme["member"], shared)
+    broken = await upload_document(acme, acme["member"], private)
+    async with owner_engine.begin() as connection:
+        await connection.execute(text("ALTER TABLE document_versions NO FORCE ROW LEVEL SECURITY"))
+        await connection.execute(
+            text("UPDATE document_versions SET status = 'failed' WHERE document_id = :id"),
+            {"id": broken["document_id"]},
+        )
+        await connection.execute(text("ALTER TABLE document_versions FORCE ROW LEVEL SECURITY"))
+    assert await counts(acme, "member") == {"queued": 1, "failed": 1}
+    assert await counts(acme, "viewer") == {"queued": 1}
+    assert await counts(acme, "owner") == {"queued": 1}  # owners don't see private files either
+    assert await counts(globex, "owner") == {}
+    await acme["member"].call(
+        "DELETE", f"{acme.path}/documents/{broken['document_id']}", expect=202
+    )
+    assert await counts(acme, "member") == {"queued": 1}

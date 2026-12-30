@@ -5,9 +5,23 @@ from app.core.config import ApiSettings
 from app.core.dependencies import Workspace
 from app.core.pagination import Page, PageRequest, to_page
 from app.repositories import documents, reports
-from app.schemas.reports import AuditLogOut, UsageDay, UsageLimit, UsageOut
+from app.schemas.reports import (
+    AuditLogOut,
+    DashboardOut,
+    DocumentCounts,
+    UsageDay,
+    UsageLimit,
+    UsageOut,
+)
 
 USAGE_DAYS = 30
+
+
+async def dashboard(workspace: Workspace) -> DashboardOut:
+    counts = await documents.count_by_status(
+        workspace.session, workspace.tenant_id, workspace.user.id
+    )
+    return DashboardOut(documents=DocumentCounts(**counts))
 
 
 async def usage(workspace: Workspace, limits: ApiSettings) -> UsageOut:

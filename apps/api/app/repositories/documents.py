@@ -22,6 +22,13 @@ async def count_live(session: AsyncSession, tenant_id: UUID) -> int:
     return count or 0
 
 
+async def count_by_status(session: AsyncSession, tenant_id: UUID, user_id: UUID) -> dict[str, int]:
+    """Only documents this person may read, by the same status the list shows."""
+    shown = _documents(tenant_id, user_id).subquery()
+    rows = await session.execute(select(shown.c.status, func.count()).group_by(shown.c.status))
+    return {status: count for status, count in rows}
+
+
 def _shown_version() -> Any:
     """A replacement that was started and never finished stops showing once it can't be finished."""
     return or_(

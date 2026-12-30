@@ -62,7 +62,7 @@ export async function createOrganization(page: Page, name: string) {
   await page.getByLabel("Organization name").fill(name);
   await expect(page.getByText("is available")).toBeVisible();
   await page.getByRole("button", { name: "Create organization" }).click();
-  await expect(page).toHaveURL(`/org/${name}/team`);
+  await expect(page).toHaveURL(`/org/${name}`);
 }
 
 export async function logIn(page: Page, email: string, password = PASSWORD) {
@@ -89,5 +89,5 @@ export async function join(owner: Page, guest: { page: Page; email: string }, or
   await owner.getByRole("button", { name: "Create invitation link" }).click();
   await guest.page.goto(await owner.getByLabel(/Invitation link for/).inputValue());
   await guest.page.getByRole("button", { name: "Join organization" }).click();
-  await expect(guest.page).toHaveURL(`/org/${org}/team`);
+  await expect(guest.page).toHaveURL(`/org/${org}`);
 }

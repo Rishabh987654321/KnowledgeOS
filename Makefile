@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup services migrate dev api-types lint format types ask eval eval-answers eval-injection audit test test-py test-web test-e2e build check cf-build
+.PHONY: help setup services migrate dev dev-traces api-types lint format types ask eval eval-answers eval-experiments eval-injection load backup restore audit test test-py test-web test-e2e build check cf-build
 
 PY := .venv/bin
 WEB := npm --prefix apps/web
@@ -23,6 +23,10 @@ migrate: services ## Apply migrations
 
 dev: migrate ## Start database, API, worker and web
 	./scripts/dev.sh
+
+dev-traces: migrate ## Like dev, and shows where the time goes at http://localhost:16686
+	docker compose --profile traces up -d traces
+	TRACES_URL=http://localhost:4318 ./scripts/dev.sh
 
 lint: ## Ruff and ESLint
 	$(PY)/ruff check .
@@ -50,11 +54,23 @@ ask: ## Ask about your documents, for example: make ask Q="How much leave do I g
 eval: services ## Measure search quality with the real models (not while tests run)
 	$(PY)/python tests/evaluation/run.py
 
-eval-answers: services ## Measure answers too. Uses about a quarter of Groq's daily requests
-	$(PY)/python tests/evaluation/run.py --answers
+eval-answers: services ## Measure answers too. Uses all of Groq's daily requests and takes about a day
+	$(PY)/python tests/evaluation/run.py --answers --patient
+
+eval-experiments: services ## Compare other ways to search on the same questions
+	$(PY)/python tests/evaluation/experiments.py
 
 eval-injection: services ## Documents that try to take over the model. Uses about 15 Groq requests
 	$(PY)/python tests/evaluation/injection.py
+
+load: services ## Many people at once, with made-up models. Uses the test database
+	$(PY)/python tests/load/run.py
+
+backup: services ## Save the database and all documents in backups/. Keep it private
+	$(PY)/python scripts/backup.py create
+
+restore: services ## Into a new database and bucket: make restore FROM=backups/... DATABASE=... BUCKET=...
+	$(PY)/python scripts/backup.py restore "$(FROM)" --database "$(DATABASE)" --bucket "$(BUCKET)"
 
 audit: ## Known vulnerabilities and licences of every package. Asks osv.dev
 	$(PY)/python scripts/audit.py

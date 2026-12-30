@@ -5,6 +5,7 @@ test("invite someone, change their role, then remove them", async ({ browser }) 
   const owner = await newPerson(browser);
   const org = unique("acme");
   await createOrganization(owner.page, org);
+  await owner.page.goto(`/org/${org}/team`);
 
   const guest = await newPerson(browser);
   const outsider = await newPerson(browser);
@@ -24,7 +25,8 @@ test("invite someone, change their role, then remove them", async ({ browser }) 
   await guest.page.goto(link);
   await expect(guest.page).toHaveURL("/invite"); // the token has left the address bar
   await guest.page.getByRole("button", { name: "Join organization" }).click();
-  await expect(guest.page).toHaveURL(`/org/${org}/team`);
+  await expect(guest.page).toHaveURL(`/org/${org}`);
+  await guest.page.goto(`/org/${org}/team`);
   await expect(guest.page.getByRole("list", { name: "Members" })).toContainText(owner.email);
   await expect(guest.page.getByRole("button", { name: "Invite someone" })).toHaveCount(0);
   await expect(guest.page.getByRole("link", { name: "Settings" })).toHaveCount(0);
@@ -58,7 +60,7 @@ test("switch between organizations and rename one", async ({ browser }) => {
   await createOrganization(page, second);
   await page.getByRole("button", { name: /Switch organization/ }).click();
   await page.getByRole("menuitem", { name: first }).click();
-  await expect(page).toHaveURL(`/org/${first}/team`);
+  await expect(page).toHaveURL(`/org/${first}`);
 
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("Organization name").fill("Renamed Ltd");
@@ -100,7 +102,7 @@ test("signed-out people are sent to log in, and scripts can't read the session",
   await expect(page.getByLabel("Email")).toHaveValue(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page).toHaveURL(`/org/${org}/team`);
+  await expect(page).toHaveURL(`/org/${org}`);
 });
 
 test("reset a forgotten password", async ({ browser, page }) => {
@@ -129,7 +131,7 @@ test("a session outlives its access token", async ({ browser }) => {
   const org = unique("refreshed");
   await createOrganization(page, org);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Team" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 });
 
 test("the menu works on a phone", async ({ browser }) => {

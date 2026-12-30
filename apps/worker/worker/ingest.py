@@ -7,6 +7,8 @@ until the last step, which does everything in one transaction.
 import asyncio
 import hashlib
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
@@ -14,6 +16,7 @@ from uuid import uuid4
 from knowledgeos_common.scanner import Scanner
 from knowledgeos_common.storage import ObjectMissingError, Storage, normalized_key
 from knowledgeos_common.titles import title_from_filename
+from knowledgeos_common.tracing import Trace, traced
 from knowledgeos_db.models import Chunk, Document, DocumentVersion, ParentSection, UsageEvent
 from knowledgeos_db.session import SessionFactory, tenant_session
 from knowledgeos_db.usage import add_provider_usage
@@ -63,31 +66,40 @@ async def ingest(tools: Tools, job: Job) -> None:
             raise DocumentError("document_deleted")
         await set_version_status(session, job, "processing")
 
-    await enter_stage(tools.sessions, job, "validate")
-    content = await _load(tools.storage, version.storage_key, version.content_hash)
+    async with _stage(tools, job, "validate"):
+        content = await _load(tools.storage, version.storage_key, version.content_hash)
 
-    await enter_stage(tools.sessions, job, "scan")
-    if not await tools.scanner.is_clean(content):
-        raise DocumentError("malware_found")
+    async with _stage(tools, job, "scan"):
+        if not await tools.scanner.is_clean(content):
+            raise DocumentError("malware_found")
 
-    await enter_stage(tools.sessions, job, "parse")
-    parsed = await parse_safely(version.mime_type, content)
-    await tools.storage.write(
-        normalized_key(job.tenant_id, job.document_id, job.version_id),
-        json.dumps(parsed.to_json(), ensure_ascii=False).encode(),
-        content_type="application/json",
-    )
+    async with _stage(tools, job, "parse"):
+        parsed = await parse_safely(version.mime_type, content)
+        await tools.storage.write(
+            normalized_key(job.tenant_id, job.document_id, job.version_id),
+            json.dumps(parsed.to_json(), ensure_ascii=False).encode(),
+            content_type="application/json",
+        )
 
-    await enter_stage(tools.sessions, job, "chunk")
-    sections = await asyncio.to_thread(chunk_document, parsed)
+    async with _stage(tools, job, "chunk"):
+        sections = await asyncio.to_thread(chunk_document, parsed)
 
-    await enter_stage(tools.sessions, job, "embed")
-    texts = [section.embedding_text(chunk) for section in sections for chunk in section.chunks]
-    vectors = await tools.embeddings.embed(texts)
-    await _count_tokens(tools, job, texts)
+    async with _stage(tools, job, "embed") as trace:
+        texts = [section.embedding_text(chunk) for section in sections for chunk in section.chunks]
+        trace.add(model=tools.embeddings.model, count=len(texts))
+        vectors = await tools.embeddings.embed(texts)
+        await _count_tokens(tools, job, texts)
 
-    await enter_stage(tools.sessions, job, "index")
-    await _activate(tools, job, sections, vectors, parsed.page_count)
+    async with _stage(tools, job, "index"):
+        await _activate(tools, job, sections, vectors, parsed.page_count)
+
+
+@asynccontextmanager
+async def _stage(tools: Tools, job: Job, name: str) -> AsyncIterator[Trace]:
+    """Shown to people while it runs, and timed."""
+    with traced(name) as trace:
+        await enter_stage(tools.sessions, job, name)
+        yield trace
 
 
 async def _count_tokens(tools: Tools, job: Job, texts: list[str]) -> None:

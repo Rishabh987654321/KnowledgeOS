@@ -102,17 +102,20 @@ async def main() -> int:
     )
     CORPUS.append(FILE)
     # Words after the command pick the questions that contain one of them.
-    cases = [c for c in CASES if not sys.argv[1:] or any(w in c.question for w in sys.argv[1:])]
+    patient = "--patient" in sys.argv
+    words = [word for word in sys.argv[1:] if word != "--patient"]
+    cases = [c for c in CASES if not words or any(word in c.question for word in words)]
     failed = 0
     async with run.open_providers(settings) as providers, run.world(providers) as here:
         configure_logging("ERROR")
         user = await here.user({"tenant": "acme-test", "user": "viewer"})
         for case in cases:
-            answer: Answer | None = None
-            async for event in ask(here.asker, "acme-test", user, case.question):
-                if isinstance(event, Answer):
-                    answer = event
-            assert answer
+
+            async def asking(question: str = case.question) -> list[object]:
+                return [event async for event in ask(here.asker, "acme-test", user, question)]
+
+            answer = (await run.patiently(asking, 3600 if patient else 120))[-1]
+            assert isinstance(answer, Answer)
             text = answer.text.lower()
             problems = [f"missing {w!r}" for w in case.must if w not in text]
             problems += [f"contains {w!r}" for w in case.never if w in text]

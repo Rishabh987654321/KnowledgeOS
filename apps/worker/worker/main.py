@@ -9,6 +9,7 @@ from knowledgeos_common.logging import configure_logging
 from knowledgeos_common.scanner import create_scanner
 from knowledgeos_common.settings import ConfigError, exit_config_error, load_settings
 from knowledgeos_common.storage import StorageError, open_storage
+from knowledgeos_common.tracing import configure_tracing, stop_tracing
 from knowledgeos_db import create_engine, create_session_factory, ping
 from knowledgeos_rag.embeddings import (
     EmbeddingError,
@@ -111,6 +112,7 @@ def main() -> None:
     except ConfigError as exc:
         exit_config_error(exc)
     configure_logging(settings.log_level)
+    configure_tracing("knowledgeos-worker", settings.traces_url)
     try:
         asyncio.run(serve(settings))
     except (ConfigError, FileNotFoundError) as exc:
@@ -119,6 +121,8 @@ def main() -> None:
     except (SQLAlchemyError, OSError, TimeoutError) as exc:
         logger.error("database not reachable", extra={"error_type": type(exc).__name__})
         raise SystemExit(1) from None
+    finally:
+        stop_tracing()
 
 
 if __name__ == "__main__":

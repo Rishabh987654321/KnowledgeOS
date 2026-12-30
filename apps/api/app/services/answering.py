@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
 
+from knowledgeos_common.tracing import traced
 from knowledgeos_db.session import SessionFactory
 from knowledgeos_rag.citations import NO_ANSWER_TEXT, CitationStatus, check_citations
 from knowledgeos_rag.context import NO_ANSWER, Source, build_prompt, repeats_rules
@@ -197,16 +198,18 @@ async def _answer(
     embeddings = asker.providers.embeddings
     queries = search_queries(question, earlier)
     vectors = await embed_questions(asker.providers, queries, tally.spent)
-    async with open_workspace(slug, asker.sessions, user) as workspace:
-        candidates = await retrieval.search(
-            workspace.session,
-            workspace.tenant_id,
-            user.id,
-            queries=queries,
-            embeddings=vectors,
-            embedding_model=embeddings.model,
-            collection_ids=collection_ids,
-        )
+    with traced("search") as trace:
+        async with open_workspace(slug, asker.sessions, user) as workspace:
+            candidates = await retrieval.search(
+                workspace.session,
+                workspace.tenant_id,
+                user.id,
+                queries=queries,
+                embeddings=vectors,
+                embedding_model=embeddings.model,
+                collection_ids=collection_ids,
+            )
+            trace.add(tenant_id=str(workspace.tenant_id), count=len(candidates))
     if not candidates:
         tally.answered = True
         yield Answer(NO_ANSWER_TEXT, "insufficient_evidence", [])
@@ -215,41 +218,59 @@ async def _answer(
     if asker.providers.reranker:
         yield Stage("reranking")
     candidates = await rerank(asker.providers, queries[-1], candidates, tally.spent)
-    prompt = await asyncio.to_thread(build_prompt, question, candidates, earlier)
+    with traced("build prompt") as trace:
+        prompt = await asyncio.to_thread(build_prompt, question, candidates, earlier)
+        trace.add(
+            count=len(prompt.sources),
+            chunk_ids=[str(source.candidate.chunk_id) for source in prompt.sources],
+        )
     yield Sources(prompt.sources)
 
     yield Stage("generating")
     text, shown, cut_short, model = "", 0, False, None
-    async with aclosing(generate(asker.providers.llms, prompt)) as pieces:
-        async for piece in pieces:
-            if isinstance(piece, Finish):
-                tally.spent.append(
-                    Spent(
-                        "chat", piece.provider, piece.model, piece.input_tokens, piece.output_tokens
+    with traced("generate") as trace:
+        async with aclosing(generate(asker.providers.llms, prompt)) as pieces:
+            async for piece in pieces:
+                if isinstance(piece, Finish):
+                    tally.spent.append(
+                        Spent(
+                            "chat",
+                            piece.provider,
+                            piece.model,
+                            piece.input_tokens,
+                            piece.output_tokens,
+                        )
                     )
-                )
-                cut_short, model = piece.cut_short, piece.model
-                logger.info(
-                    "model finished",
-                    extra={
-                        "provider": piece.provider,
-                        "input_tokens": piece.input_tokens,
-                        "output_tokens": piece.output_tokens,
-                        "duration_ms": round((time.monotonic() - started) * 1000),
-                    },
-                )
-                continue
-            tally.answered = True  # it can't be given back once part of it is shown
-            text += piece
-            if repeats_rules(text[-500:]):
-                continue  # nothing more is shown, and the check below replaces the rest
-            if ready := _showable(text)[shown:]:
-                shown += len(ready)
-                yield Token(ready)
+                    cut_short, model = piece.cut_short, piece.model
+                    trace.add(
+                        provider=piece.provider,
+                        model=piece.model,
+                        input_tokens=piece.input_tokens,
+                        output_tokens=piece.output_tokens,
+                    )
+                    logger.info(
+                        "model finished",
+                        extra={
+                            "provider": piece.provider,
+                            "input_tokens": piece.input_tokens,
+                            "output_tokens": piece.output_tokens,
+                            "duration_ms": round((time.monotonic() - started) * 1000),
+                        },
+                    )
+                    continue
+                tally.answered = True  # it can't be given back once part of it is shown
+                text += piece
+                if repeats_rules(text[-500:]):
+                    continue  # nothing more is shown, and the check below replaces the rest
+                if ready := _showable(text)[shown:]:
+                    shown += len(ready)
+                    yield Token(ready)
     if repeats_rules(text):
         logger.warning("answer repeated the instructions")
         text = NO_ANSWER
-    checked = check_citations(text, {source.label for source in prompt.sources}, prompt.user)
+    with traced("check citations") as trace:
+        checked = check_citations(text, {source.label for source in prompt.sources}, prompt.user)
+        trace.add(count=len(checked.cited), answer_status=checked.status)
     sources = {source.label: source for source in prompt.sources}
     yield Answer(
         checked.text, checked.status, [sources[label] for label in checked.cited], cut_short, model
@@ -279,8 +300,9 @@ async def embed_questions(
     """None means: search by keyword only. That still finds a lot, so it beats failing."""
     embeddings = providers.embeddings
     try:
-        async with asyncio.timeout(SEARCH_MODEL_SECONDS):
-            vectors = await embeddings.embed(questions)
+        with traced("embed", provider=embeddings.provider, model=embeddings.model):
+            async with asyncio.timeout(SEARCH_MODEL_SECONDS):
+                vectors = await embeddings.embed(questions)
     except (EmbeddingError, TimeoutError) as exc:
         code = exc.code if isinstance(exc, EmbeddingError) else "embedding_timeout"
         logger.warning("searching by keyword only", extra={"error_code": code})
@@ -299,8 +321,10 @@ async def rerank(
         return candidates
     passages = [candidate.search_text for candidate in candidates]
     try:
-        async with asyncio.timeout(SEARCH_MODEL_SECONDS):
-            scores = await reranker.scores(question, passages)
+        with traced("rerank", provider=reranker.provider, model=reranker.model) as trace:
+            trace.add(count=len(passages))
+            async with asyncio.timeout(SEARCH_MODEL_SECONDS):
+                scores = await reranker.scores(question, passages)
     except (RerankError, TimeoutError) as exc:
         logger.warning("keeping the search order", extra={"error_type": type(exc).__name__})
         return candidates

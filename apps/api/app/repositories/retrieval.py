@@ -7,6 +7,9 @@ from knowledgeos_rag.retrieval import Candidate, fuse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+# Equal results are ordered by title and position: IDs are random, so the same documents uploaded
+# again would give another order.
+
 # Shared by every query here. `:collection_ids` can only narrow it, never widen it.
 ALLOWED = """
 WITH allowed AS (
@@ -26,7 +29,8 @@ VECTOR = text(
     + """
 SELECT ch.id FROM chunks ch JOIN allowed a ON a.version_id = ch.version_id
 WHERE ch.tenant_id = :tenant_id AND ch.embedding_model = :embedding_model
-ORDER BY ch.embedding <=> CAST(:query_embedding AS vector), ch.id LIMIT :limit
+ORDER BY ch.embedding <=> CAST(:query_embedding AS vector), a.title, ch.chunk_index, ch.id
+LIMIT :limit
 """
 )
 
@@ -39,7 +43,8 @@ KEYWORD = text(
 )
 SELECT ch.id FROM chunks ch JOIN allowed a ON a.version_id = ch.version_id CROSS JOIN q
 WHERE ch.tenant_id = :tenant_id AND ch.search_vector @@ q.tsq
-ORDER BY ts_rank_cd(ch.search_vector, q.tsq) DESC, ch.id LIMIT :limit
+ORDER BY ts_rank_cd(ch.search_vector, q.tsq) DESC, a.title, ch.chunk_index, ch.id
+LIMIT :limit
 """
 )
 
@@ -48,7 +53,7 @@ LOAD = text(
     + """
 SELECT ch.id AS chunk_id, p.id AS section_id, a.document_id, a.version_id, a.title, ch.heading,
        ch.page_start, ch.page_end, ch.content, p.content AS section_content,
-       p.page_start AS section_page_start, p.page_end AS section_page_end
+       p.page_start AS section_page_start, p.page_end AS section_page_end, p.section_path
 FROM chunks ch JOIN allowed a ON a.version_id = ch.version_id
 JOIN parent_sections p ON p.tenant_id = ch.tenant_id AND p.version_id = ch.version_id
   AND p.id = ch.parent_section_id

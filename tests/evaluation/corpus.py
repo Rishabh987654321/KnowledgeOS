@@ -4,6 +4,7 @@ import io
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import corpus_similar
 from docx import Document
 from openpyxl import Workbook
 from reportlab.lib import pagesizes
@@ -266,6 +267,10 @@ CORPUS = [
     CorpusFile("acme-test", "general", "budget.xlsx", budget_xlsx),
     CorpusFile("acme-test", "hr", "salary_bands.md", SALARIES.encode),
     CorpusFile("globex-test", "general", "globex_rules.md", GLOBEX_HANDBOOK.encode),
+    *(
+        CorpusFile(tenant, collection, name, lambda content=content: content)  # type: ignore[misc]
+        for tenant, collection, name, content in corpus_similar.files()
+    ),
 ]
 
 

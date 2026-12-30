@@ -7,6 +7,20 @@ from pydantic import BaseModel, Field
 AuditArea = Literal["organization", "member", "ownership", "invitation", "collection", "document"]
 
 
+class DocumentCounts(BaseModel):
+    pending_upload: int = 0
+    queued: int = 0
+    processing: int = 0
+    ready: int = 0
+    failed: int = 0
+
+
+class DashboardOut(BaseModel):
+    """Counts only what you may read, so two people can see different numbers."""
+
+    documents: DocumentCounts
+
+
 class UsageDay(BaseModel):
     day: date
     questions: int

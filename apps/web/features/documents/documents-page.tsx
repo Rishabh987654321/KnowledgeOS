@@ -9,14 +9,21 @@ import { useWorkspace } from "@/features/workspace/context";
 import { useDocuments } from "./api";
 import { failureReason } from "./failure";
 import { formatSize } from "./format";
-import { StatusLabel, STATUSES } from "./status-label";
+import { StatusLabel } from "./status-label";
+import { STATUSES } from "./statuses";
 import { Uploader } from "./uploader";
 import { workspacePath } from "@/lib/workspace-address";
 
-export function DocumentsPage({ initialCollection }: { initialCollection: string }) {
+export function DocumentsPage({
+  initialCollection,
+  initialStatus,
+}: {
+  initialCollection: string;
+  initialStatus: string;
+}) {
   const { slug, role } = useWorkspace().workspace;
   const [collection, setCollection] = useState(initialCollection);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(initialStatus);
   const [search, setSearch] = useState("");
   const collections = useCollections(slug);
   const documents = useDocuments(slug, {

@@ -9,8 +9,9 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from app.core.dependencies import CurrentUser
+from app.core.dependencies import CurrentUser, open_workspace
 from app.core.errors import ApiError
+from app.repositories.retrieval import search
 from app.services import answering
 from app.services.answering import Answer, Asker, Stage, Token, ask
 from knowledgeos_common.scanner import NoScanner
@@ -355,3 +356,33 @@ async def test_bad_questions_cost_nothing(
         await events(asker, acme, question=question)
     assert error.value.status == 422
     assert await counts(owner_engine) == {}
+
+
+async def test_equal_results_always_come_in_the_same_order(
+    asker: Asker, acme: Org, worker_engine: AsyncEngine, storage: S3Storage
+) -> None:
+    """IDs are random, so without a rule the order would change with every upload."""
+    collection = await create_collection(acme)
+    sessions = create_session_factory(worker_engine)
+    tools = Tools(sessions, storage, FakeEmbeddings(), NoScanner())
+    names = ["d", "b", "e", "a", "c"]
+    for name in names:
+        content = b"# Rule\n\nThe annual leave is twenty days."
+        await upload_document(
+            acme, acme["member"], collection, filename=f"{name}.md", content=content
+        )
+        job = await claim(sessions)
+        assert job
+        await run_job(tools, job)
+    user = await person(acme, "member")
+    async with open_workspace(acme.slug, asker.sessions, user) as workspace:
+        for ways in ({"embeddings": None}, {"keywords": False}):
+            vectors = await FakeEmbeddings().embed(["annual leave"])
+            found = await search(
+                workspace.session,
+                workspace.tenant_id,
+                user.id,
+                **{"queries": ["annual leave"], "embeddings": vectors, **ways},  # type: ignore[arg-type]
+                embedding_model="fake",
+            )
+            assert [candidate.title for candidate in found] == sorted(names)

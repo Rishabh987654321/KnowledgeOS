@@ -10,7 +10,7 @@ import math
 import statistics
 import sys
 import time
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -24,7 +24,15 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 from app.core.dependencies import CurrentUser, open_workspace  # noqa: E402
 from app.core.errors import ApiError  # noqa: E402
 from app.repositories.retrieval import search  # noqa: E402
-from app.services.answering import Answer, Asker, ask, embed_questions, rerank  # noqa: E402
+from app.services.answering import (  # noqa: E402
+    Answer,
+    Asker,
+    answer_reserved,
+    embed_questions,
+    rerank,
+    reserve,
+    search_queries,
+)
 from conftest import TEST_DATABASE, URL_NAMES, alembic  # noqa: E402
 from corpus import CORPUS, may_read  # noqa: E402
 from dotenv import dotenv_values  # noqa: E402
@@ -32,9 +40,10 @@ from knowledgeos_common.logging import configure_logging  # noqa: E402
 from knowledgeos_common.scanner import NoScanner  # noqa: E402
 from knowledgeos_common.storage import open_storage  # noqa: E402
 from knowledgeos_db import create_engine, create_session_factory  # noqa: E402
-from knowledgeos_rag.context import build_prompt  # noqa: E402
+from knowledgeos_rag.context import Source, build_prompt  # noqa: E402
 from knowledgeos_rag.providers import AnswerSettings, Providers, open_providers  # noqa: E402
 from knowledgeos_rag.retrieval import Candidate  # noqa: E402
+from knowledgeos_rag.tokens import count_tokens  # noqa: E402
 from sqlalchemy import make_url, text  # noqa: E402
 from support import (  # noqa: E402
     ROOT,
@@ -51,9 +60,10 @@ from worker.ingest import Tools  # noqa: E402
 from worker.queue import claim  # noqa: E402
 from worker.runner import run_job  # noqa: E402
 
-DATASET = HERE / "datasets" / "core.jsonl"
+DATASETS = HERE / "datasets"
 BASELINE = HERE / "results" / "baseline.json"
 ANSWERS = HERE / "results" / "answers.json"
+AT_ONCE = 5
 SETUPS = {  # name: (vector, keyword, reranker)
     "vector": (True, False, False),
     "keyword": (False, True, False),
@@ -115,9 +125,12 @@ async def world(providers: Providers) -> AsyncIterator[World]:
                     org, org["member"], collections[key], filename=file.name, content=file.content()
                 )
                 documents[uploaded["document_id"]] = file.name
-                job = await claim(sessions)
-                assert job
-                await run_job(tools, job)
+
+            async def index() -> None:
+                while job := await claim(sessions):
+                    await run_job(tools, job)
+
+            await asyncio.gather(*(index() for _ in range(3)))
             for org in orgs.values():
                 listed = await org["member"].call("GET", f"{org.path}/documents?limit=100")
                 for document in listed.json()["items"]:
@@ -137,6 +150,7 @@ def matches(found: Candidate, name: str, expected: dict[str, Any]) -> bool:
         name == expected["document"]
         and (page is None or (found.page_start or 0) <= page <= (found.page_end or 0))
         and ("heading" not in expected or found.heading == expected["heading"])
+        and expected.get("contains", "") in found.content
     )
 
 
@@ -164,96 +178,194 @@ def percentiles(values: list[float]) -> dict[str, int]:
     }
 
 
+@dataclass
+class Row:
+    """What one question gave."""
+
+    scores: dict[str, dict[str, float]]
+    evidence: float | None  # how much of what is needed reached the prompt
+    prompt_tokens: int
+    unauthorized: int
+
+
+async def candidates(
+    here: World, case: dict[str, Any], *, vector: bool = True, keywords: bool = True
+) -> list[Candidate]:
+    user = await here.user(case)
+    providers = here.asker.providers
+    queries = search_queries(case["question"], case.get("earlier", ()))
+    embeddings = await embed_questions(providers, queries, []) if vector else None
+    assert embeddings or not vector, "the embedding model didn't answer"
+    async with open_workspace(case["tenant"], here.asker.sessions, user) as workspace:
+        return await search(
+            workspace.session,
+            workspace.tenant_id,
+            user.id,
+            queries=queries,
+            embeddings=embeddings,
+            embedding_model=providers.embeddings.model,
+            keywords=keywords,
+        )
+
+
+async def reranked(
+    here: World, case: dict[str, Any], found: list[Candidate], question: str | None = None
+) -> list[Candidate]:
+    spent: list[Any] = []
+    question = question or search_queries(case["question"], case.get("earlier", ()))[-1]
+    for _ in range(3):  # a hiccup would silently measure something else
+        result = await rerank(here.asker.providers, question, found, spent)
+        if spent or not found:
+            return result
+        await asyncio.sleep(2)
+    raise SystemExit("The reranker didn't answer, so the numbers would mean nothing")
+
+
+def in_prompt(case: dict[str, Any], sources: Sequence[Source], here: World) -> float:
+    """The share of the expected passages that the model gets to see, whole sections included."""
+    seen = [
+        any(
+            here.documents[str(s.candidate.document_id)] == wanted["document"]
+            and wanted.get("heading") in (None, s.candidate.heading)
+            and wanted.get("contains", "") in s.text
+            and ("page" not in wanted or matches(s.candidate, wanted["document"], wanted))
+            for s in sources
+        )
+        for wanted in case["expected_sources"]
+    ]
+    return sum(seen) / len(seen)
+
+
+def named(here: World, found: Sequence[Candidate]) -> list[tuple[Candidate, str]]:
+    return [(c, here.documents[str(c.document_id)]) for c in found]
+
+
+async def try_question(here: World, case: dict[str, Any]) -> Row:
+    readable = may_read(case["tenant"], case["user"])
+    results: dict[str, list[Candidate]] = {}
+    for name, (vector, keywords, use_reranker) in SETUPS.items():
+        if use_reranker:
+            results[name] = await reranked(here, case, results["hybrid"])
+        else:
+            results[name] = await candidates(here, case, vector=vector, keywords=keywords)
+    prompt = build_prompt(case["question"], results["hybrid_rerank"], case.get("earlier", ()))
+    shown = [*(c for found in results.values() for c in found)]
+    shown += [source.candidate for source in prompt.sources]
+    wanted = bool(case["expected_sources"])
+    return Row(
+        {name: scores(case, named(here, found)) for name, found in results.items()}
+        if wanted
+        else {},
+        in_prompt(case, prompt.sources, here) if wanted else None,
+        sum(count_tokens([prompt.system, prompt.user])),
+        sum(document not in readable for _, document in named(here, shown)),
+    )
+
+
+async def for_all[T](
+    cases: Sequence[dict[str, Any]], work: Callable[[dict[str, Any]], Awaitable[T]]
+) -> list[T]:
+    """Several at a time, because most of it is waiting for Cloudflare."""
+    free = asyncio.Semaphore(AT_ONCE)
+
+    async def one(case: dict[str, Any]) -> T:
+        async with free:
+            return await work(case)
+
+    return list(await asyncio.gather(*(one(case) for case in cases)))
+
+
+async def measure_speed(here: World, cases: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
+    """One at a time, as for a single person."""
+    times: dict[str, list[float]] = {"embed_and_search": [], "rerank": []}
+    for case in cases:
+        started = time.perf_counter()
+        found = await candidates(here, case)
+        middle = time.perf_counter()
+        await reranked(here, case, found)
+        times["embed_and_search"].append(middle - started)
+        times["rerank"].append(time.perf_counter() - middle)
+    return {stage: percentiles(values) for stage, values in times.items()}
+
+
+def average(rows: Sequence[dict[str, float]]) -> dict[str, float]:
+    return {key: round(statistics.mean(row[key] for row in rows), 3) for key in rows[0]}
+
+
 async def measure_search(here: World, cases: list[dict[str, Any]]) -> dict[str, Any]:
     providers = here.asker.providers
-    metrics: dict[str, list[dict[str, float]]] = {name: [] for name in SETUPS}
-    times: dict[str, list[float]] = {"embed": [], "search": [], "rerank": []}
-    unauthorized = 0
-    misses = []
-
-    async def timed[T](stage: str, work: Callable[[], Any]) -> Any:
-        started = time.perf_counter()
-        result = await work()
-        times[stage].append(time.perf_counter() - started)
-        return result
-
-    for case in cases:
-        user = await here.user(case)
-        question = case["question"]
-        vector = await timed("embed", lambda q=question: embed_questions(providers, [q], []))
-        assert vector, "the embedding model didn't answer, so the numbers would mean nothing"
-        readable = may_read(case["tenant"], case["user"])
-        hybrid: list[Candidate] = []
-        for name, (use_vector, use_keywords, use_reranker) in SETUPS.items():
-            if use_reranker:
-                spent: list[Any] = []
-                found = await timed(
-                    "rerank", lambda q=question, c=hybrid, s=spent: rerank(providers, q, c, s)
-                )
-                assert spent or not hybrid, "the reranker didn't answer"
-            else:
-                async with open_workspace(case["tenant"], here.asker.sessions, user) as workspace:
-                    session, tenant = workspace.session, workspace.tenant_id
-                    options = {
-                        "queries": [question],
-                        "embeddings": vector if use_vector else None,
-                        "embedding_model": providers.embeddings.model,
-                        "keywords": use_keywords,
-                    }
-                    found = await timed(
-                        "search",
-                        lambda s=session, t=tenant, u=user.id, o=options: search(s, t, u, **o),
-                    )
-                if name == "hybrid":
-                    hybrid = found
-            results = [(c, here.documents[str(c.document_id)]) for c in found]
-            unauthorized += sum(document not in readable for _, document in results)
-            if case["expected_sources"]:
-                score = scores(case, results)
-                metrics[name].append(score)
-                if name == "hybrid_rerank" and score["recall@5"] < 1:
-                    misses.append(case["id"])
-        prompt = build_prompt(question, found)
-        used = {here.documents[str(s.candidate.document_id)] for s in prompt.sources}
-        unauthorized += len(used - readable)
+    speed = await measure_speed(here, cases[:: len(cases) // 20])
+    rows = await for_all(cases, lambda case: try_question(here, case))
+    scored = [row for row in rows if row.scores]
+    kinds: dict[str, list[dict[str, float]]] = {}
+    for case, row in zip(cases, rows, strict=True):
+        if row.scores:
+            kinds.setdefault(case["kind"], []).append(row.scores["hybrid_rerank"])
     return {
         "questions": len(cases),
-        "scored": len(metrics["hybrid"]),
+        "scored": len(scored),
+        "documents": len(CORPUS),
         "models": [
             providers.embeddings.model,
             providers.reranker.model if providers.reranker else None,
         ],
-        "unauthorized_chunks": unauthorized,
-        "missed_in_top_5": misses,
-        "metrics": {
-            name: {key: round(statistics.mean(r[key] for r in rows), 3) for key in rows[0]}
-            for name, rows in metrics.items()
+        "unauthorized_chunks": sum(row.unauthorized for row in rows),
+        "missed_in_top_5": [
+            case["id"]
+            for case, row in zip(cases, rows, strict=True)
+            if row.scores and row.scores["hybrid_rerank"]["recall@5"] < 1
+        ],
+        "metrics": {name: average([row.scores[name] for row in scored]) for name in SETUPS},
+        "recall@5_by_kind": {
+            kind: round(statistics.mean(row["recall@5"] for row in found), 3)
+            for kind, found in sorted(kinds.items())
         },
-        "speed": {stage: percentiles(values) for stage, values in times.items()},
+        "evidence_in_prompt": round(statistics.mean(row.evidence or 0 for row in scored), 3),
+        "prompt_tokens": round(statistics.mean(row.prompt_tokens for row in rows)),
+        "speed": speed,
     }
 
 
-async def measure_answers(here: World, cases: list[dict[str, Any]]) -> None:
+async def patiently[T](work: Callable[[], Awaitable[T]], longest_wait: int) -> T:
+    """Tries again whenever the free limit allows it, or stops with a message."""
+    while True:
+        try:
+            return await work()
+        except ApiError as exc:
+            wait = int((exc.headers or {}).get("Retry-After", "0"))
+            if not 0 < wait <= longest_wait:
+                raise SystemExit(f"Stopped: {exc.message} Run it again later.") from None
+            print(f"  waiting {wait}s for the free limit", flush=True)
+            await asyncio.sleep(wait)
+
+
+async def measure_answers(
+    here: World, cases: list[dict[str, Any]], *, longest_wait: int = 120
+) -> None:
     """Saves after every question, so a used-up quota can continue another day."""
     done = json.loads(ANSWERS.read_text())["answers"] if ANSWERS.exists() else {}
     for case in cases:
         if case["id"] in done:
             continue
         user = await here.user(case)
-        while True:
+        started = 0.0
+
+        async def answering(case: dict[str, Any] = case, user: CurrentUser = user) -> list[Any]:
+            nonlocal started
             started = time.perf_counter()
-            try:
-                events = [
-                    event async for event in ask(here.asker, case["tenant"], user, case["question"])
-                ]
-                break
-            except ApiError as exc:
-                wait = int((exc.headers or {}).get("Retry-After", "0"))
-                if not 0 < wait <= 120:
-                    save_answers(done)
-                    raise SystemExit(f"Stopped: {exc.message} Run it again later.") from None
-                print(f"  waiting {wait}s for the free limit", flush=True)
-                await asyncio.sleep(wait)
+            async with open_workspace(case["tenant"], here.asker.sessions, user) as workspace:
+                chat_id = await reserve(workspace, here.asker.settings)
+            work = answer_reserved(
+                here.asker,
+                case["tenant"],
+                user,
+                case["question"],
+                chat_id,
+                earlier=case.get("earlier", ()),
+            )
+            return [event async for event in work]
+
+        events = await patiently(answering, longest_wait)
         answer = events[-1]
         assert isinstance(answer, Answer)
         done[case["id"]] = judge(case, answer, here) | {
@@ -332,28 +444,47 @@ def compare(result: dict[str, Any]) -> bool:
             cells.append(f"{value:.3f} ({change:+.3f})")
         print(f"{name:<15}" + "".join(f"{cell:>16}" for cell in cells))
     print("speed", json.dumps(result["speed"]))
+    print("recall@5 by kind", json.dumps(result["recall@5_by_kind"]))
+    print("evidence in the prompt", result["evidence_in_prompt"], "tokens", result["prompt_tokens"])
     print("not in the top 5:", ", ".join(result["missed_in_top_5"]) or "none")
     print("unauthorized chunks:", result["unauthorized_chunks"])
     return fine
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--answers", action="store_true", help="also uses the answer model")
-    parser.add_argument("--save-baseline", action="store_true")
-    args = parser.parse_args()
-    cases = [json.loads(line) for line in DATASET.read_text().splitlines()]
+def load_cases() -> list[dict[str, Any]]:
+    return [
+        json.loads(line)
+        for path in sorted(DATASETS.glob("*.jsonl"))
+        for line in path.read_text().splitlines()
+    ]
+
+
+def real_settings() -> AnswerSettings:
     settings = AnswerSettings(_env_file=ROOT / ".env")  # type: ignore[call-arg]
     if "fake" in (settings.embedding_provider, settings.llm_provider):
         raise SystemExit("Set EMBEDDING_PROVIDER and LLM_PROVIDER in .env to real ones first")
     # No fallback: the numbers should be about one model, and Cloudflare's allowance is precious.
-    settings = settings.model_copy(
+    return settings.model_copy(
         update={"reranker_provider": "cloudflare", "llm_fallback_provider": None}
     )
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--answers", action="store_true", help="also uses the answer model")
+    parser.add_argument(
+        "--patient",
+        action="store_true",
+        help="wait for Groq's daily limit too: it gives back one request every 14 minutes",
+    )
+    parser.add_argument("--save-baseline", action="store_true")
+    args = parser.parse_args()
+    cases = load_cases()
+    settings = real_settings()
     async with open_providers(settings) as providers, world(providers) as here:
         configure_logging("ERROR")  # starting the API turned request logging back on
         if args.answers:
-            await measure_answers(here, cases)
+            await measure_answers(here, cases, longest_wait=3600 if args.patient else 120)
             return
         result = await measure_search(here, cases)
     result["date"] = datetime.now(UTC).date().isoformat()

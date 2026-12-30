@@ -69,6 +69,7 @@ RULES = {
     ),
     ("POST", "/documents/{document_id}/reindex"): Rule(private=True),
     ("DELETE", "/documents/{document_id}"): Rule(private=True),
+    ("GET", "/dashboard"): Rule(),
     ("GET", "/usage"): Rule("admin"),
     ("GET", "/audit-logs"): Rule("admin"),
     ("GET", "/jobs/{job_id}"): Rule(private=True),

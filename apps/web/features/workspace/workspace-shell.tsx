@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartNoAxesColumn, Check, ChevronsUpDown, FileText, Library, LogOut, Menu, MessageSquare, Plus, Settings, Users } from "lucide-react";
+import { ChartNoAxesColumn, Check, ChevronsUpDown, FileText, LayoutDashboard, Library, LogOut, Menu, MessageSquare, Plus, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -22,8 +22,8 @@ import { cn } from "@/lib/utils";
 import { useWorkspace, WorkspaceContext } from "./context";
 import { workspacePath } from "@/lib/workspace-address";
 
-// Dashboard joins this list when it is built.
 const NAVIGATION = [
+  { path: "", label: "Dashboard", icon: LayoutDashboard, adminOnly: false },
   { path: "chat", label: "AI Chat", icon: MessageSquare, adminOnly: false },
   { path: "knowledge", label: "Knowledge Base", icon: Library, adminOnly: false },
   { path: "documents", label: "Documents", icon: FileText, adminOnly: false },
@@ -78,7 +78,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <ul className="space-y-1">
           {NAVIGATION.filter((item) => isAdmin || !item.adminOnly).map((item) => {
             const href = workspacePath(workspace.slug, item.path);
-            const active = pathname.startsWith(href);
+            const active = item.path ? pathname.startsWith(href) : pathname === href;
             return (
               <li key={item.path}>
                 <Link

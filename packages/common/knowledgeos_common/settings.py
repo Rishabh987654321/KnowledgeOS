@@ -27,6 +27,7 @@ class CommonSettings(BaseSettings):
 
     app_env: AppEnv = AppEnv.development
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    traces_url: str | None = None  # where to send timings, such as http://localhost:4318
 
 
 def load_settings[T: CommonSettings](cls: type[T]) -> T:

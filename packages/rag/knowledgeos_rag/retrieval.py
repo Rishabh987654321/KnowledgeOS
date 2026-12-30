@@ -23,10 +23,14 @@ class Candidate:
     section_content: str
     section_page_start: int | None
     section_page_end: int | None
+    section_path: Sequence[str] = ()
 
     @property
     def search_text(self) -> str:
-        return "\n".join(filter(None, (self.heading, self.content)))
+        """What the reranker reads. Without the title and the headings above it, the same error
+        code looks alike in the manuals of three machines."""
+        path = " > ".join(self.section_path) or self.heading
+        return "\n".join(filter(None, (self.title, path, self.content)))
 
 
 def fuse(*rankings: Sequence[UUID]) -> list[UUID]:

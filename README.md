@@ -2,7 +2,7 @@
 
 Organizations upload documents and ask questions. Answers come with citations you can check, and use only evidence the person asking is allowed to see.
 
-**Status:** phase 8 of 10 (document lifecycle). Upload PDF, Word, Excel, text and Markdown files, then ask about them in AI Chat. Answers appear as they are written, with citations that open the passage they came from. See [docs/Phases.md](docs/Phases.md).
+**Status:** phase 9 of 10 (quality and operations). Upload PDF, Word, Excel, text and Markdown files, then ask about them in AI Chat. Answers appear as they are written, with citations that open the passage they came from. See [docs/Phases.md](docs/Phases.md).
 
 ## Run it
 
@@ -27,6 +27,11 @@ Ctrl-C stops the web app, API and worker. The database and file storage keep run
 | `make check` | Lint, types and tests. Run before finishing a task |
 | `make ask Q="..."` | Ask a question about your uploaded documents, as one of your users. Add `EMAIL=...` if there are several |
 | `make eval` | Measure search quality with the real models. `make eval-answers` measures answers, `make eval-injection` tries documents that attack the model |
+| `make eval-experiments` | Compare other ways to search on the same questions |
+| `make dev-traces` | Like `make dev`, and shows where the time goes at http://localhost:16686 |
+| `make load` | 60 people at once, with made-up models |
+| `make backup` | Save the database and all documents in `backups/`. Keep it private |
+| `make restore FROM=... DATABASE=... BUCKET=...` | Restore a backup into a new database and bucket |
 | `make audit` | Known vulnerabilities and licences of every package. Asks osv.dev |
 | `make test-e2e` | Browser tests, with their own servers and a fake login service |
 | `make api-types` | Regenerate the web app's types after changing the API |

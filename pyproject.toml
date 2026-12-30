@@ -48,6 +48,11 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "SIM", "RUF"]
 "apps/api/app/repositories/retrieval.py" = ["S608"]
 # Its made-up documents are prose, and the runner prints progress while it waits.
 "tests/evaluation/**" = ["S101", "S105", "S106", "ASYNC240"]
+# Commands with nothing else to do meanwhile.
+"scripts/**" = ["ASYNC240"]
+"tests/integration/test_backup.py" = ["S101", "S105", "S106", "S603", "ASYNC240"]
+"tests/integration/test_migrations.py" = ["S101", "S105", "S106", "S603", "S607"]
+"tests/load/**" = ["S101", "S105", "S106", "S311"]
 
 [tool.mypy]
 strict = true

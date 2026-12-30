@@ -3,6 +3,8 @@ import asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+STATEMENT_SECONDS = 60  # far more than any of ours needs: only a frozen connection takes longer
+
 
 def create_engine(url: str, *, pool_size: int = 5) -> AsyncEngine:
     return create_async_engine(
@@ -12,7 +14,7 @@ def create_engine(url: str, *, pool_size: int = 5) -> AsyncEngine:
         pool_pre_ping=True,
         # Keep SQL parameters, which can hold document text, out of exceptions and logs.
         hide_parameters=True,
-        connect_args={"timeout": 5},
+        connect_args={"timeout": 5, "command_timeout": STATEMENT_SECONDS},
     )
 
 

@@ -7,6 +7,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from knowledgeos_common.logging import request_id_var
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException
 
 from app.schemas.errors import ErrorBody, ErrorResponse
@@ -77,7 +79,24 @@ async def handle_http_exception(_: Request, exc: Exception) -> JSONResponse:
     return error_response(exc.status_code, code, str(exc.detail), headers=exc.headers)
 
 
+async def handle_database_error(_: Request, exc: Exception) -> JSONResponse:
+    """Unreachable is worth trying again, so it is told apart from a mistake of ours."""
+    if isinstance(exc, DBAPIError) and not (
+        exc.connection_invalidated or isinstance(exc, OperationalError | InterfaceError)
+    ):
+        raise exc
+    logger.warning("database not reachable", extra={"error_type": type(exc).__name__})
+    return error_response(
+        503,
+        "database_unavailable",
+        "The service can't be reached right now. Try again in a moment.",
+        headers={"Retry-After": "5"},
+    )
+
+
 def register_error_handlers(app: FastAPI) -> None:
+    for unreachable in (DBAPIError, PoolTimeoutError, ConnectionError, TimeoutError):
+        app.add_exception_handler(unreachable, handle_database_error)
     app.add_exception_handler(ApiError, handle_api_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.add_exception_handler(HTTPException, handle_http_exception)

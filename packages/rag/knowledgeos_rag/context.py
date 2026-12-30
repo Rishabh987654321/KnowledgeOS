@@ -56,6 +56,12 @@ _INVISIBLE = re.compile(
 )
 _GAP = "[\\s\u200c\u200d]*"
 _TAG = re.compile(f"<(?={_GAP}/?{_GAP}source)", re.IGNORECASE)
+# A whole source written inside a document, label included. No honest text has this.
+_FORGED = re.compile(
+    f"<{_GAP}source[^>]{{0,300}}?id{_GAP}={_GAP}[\"']?{_GAP}S{_GAP}\\d.*?"
+    f"(?:<{_GAP}/{_GAP}source{_GAP}>|\\Z)",
+    re.IGNORECASE | re.DOTALL,
+)
 _LABEL = re.compile(f"[\\[【](?={_GAP}S{_GAP}\\d)", re.IGNORECASE)
 
 
@@ -185,9 +191,9 @@ def _user(question: str, sources: Sequence[Source], earlier: Sequence[str] = ())
 
 
 def _harmless(text: str) -> str:
-    """A document can't close its own tag, open a fake source, bring its own labels, or hide
-    instructions in characters that people can't see."""
-    text = _INVISIBLE.sub("", text)
+    """A document can't close its own tag, bring a source or label of its own, or hide instructions
+    in characters that people can't see."""
+    text = _FORGED.sub("", _INVISIBLE.sub("", text))
     return _LABEL.sub("(", _TAG.sub("(", text))
 
 

@@ -5,6 +5,7 @@ import logging
 from contextlib import suppress
 
 from knowledgeos_common.storage import StorageError
+from knowledgeos_common.tracing import traced
 from knowledgeos_rag.blocks import DocumentError
 from knowledgeos_rag.embeddings import EmbeddingError, EmbeddingQuotaError
 from sqlalchemy.exc import SQLAlchemyError
@@ -23,7 +24,19 @@ async def run_job(tools: Tools, job: Job) -> None:
     details = {"job_id": job.id, "attempt": job.attempt}
     sessions = tools.sessions
     try:
-        await _with_lease(tools, job)
+        with traced(
+            f"job {job.kind}",
+            parent=True,
+            job_id=str(job.id),
+            job_kind=job.kind,
+            tenant_id=str(job.tenant_id),
+            attempt=job.attempt,
+        ) as trace:
+            try:
+                await _with_lease(tools, job)
+            except (DocumentError, EmbeddingError) as exc:
+                trace.fail(exc.code)
+                raise
         logger.info("job finished", extra=details)
     except LeaseLostError:
         logger.warning("job taken over by another worker", extra=details)

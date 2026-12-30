@@ -38,6 +38,15 @@ services:
       timeout: 3s
       retries: 30
 
+  # Only with `make dev-traces`: shows where the time goes, at http://localhost:16686. Keeps
+  # nothing after it stops.
+  traces:
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    profiles: [traces]
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4318:4318"
+
 volumes:
   db-data:
   storage-data:

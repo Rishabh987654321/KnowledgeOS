@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -6,6 +7,7 @@ from fastapi import FastAPI
 from knowledgeos_common.logging import configure_logging
 from knowledgeos_common.settings import AppEnv, ConfigError, exit_config_error
 from knowledgeos_common.storage import open_storage
+from knowledgeos_common.tracing import configure_tracing, stop_tracing
 from knowledgeos_db import create_engine, create_session_factory
 from knowledgeos_rag.providers import open_providers
 
@@ -39,6 +41,8 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if settings.traces_url:
+            configure_tracing("knowledgeos-api", settings.traces_url)
         async with open_storage(settings) as storage, open_providers(settings) as providers:
             app.state.storage = storage
             running = RunningAnswers()
@@ -48,6 +52,8 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
             await running.stop()  # before the database closes, so that they can be saved
         await http.aclose()
         await engine.dispose()
+        if settings.traces_url:
+            await asyncio.to_thread(stop_tracing)  # waits for the network
 
     docs_enabled = settings.app_env in (AppEnv.development, AppEnv.test)
     app = FastAPI(

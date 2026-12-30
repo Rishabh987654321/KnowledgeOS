@@ -3,6 +3,7 @@ import time
 from uuid import uuid4
 
 from knowledgeos_common.logging import request_id_var
+from knowledgeos_common.tracing import traced
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -83,13 +84,27 @@ class RequestContextMiddleware:
             await send(message)
 
         try:
-            await self.app(scope, receive, send_with_id)
-        except Exception:
-            logger.exception("unhandled error", extra={"error_code": "internal_error"})
-            if response_started:
-                raise
-            response = error_response(500, "internal_error", "Something went wrong on our side")
-            await response(scope, receive, send_with_id)
+            with traced("request", parent=True, request_id=request_id) as trace:
+                try:
+                    await self.app(scope, receive, send_with_id)
+                except Exception as exc:
+                    logger.exception("unhandled error", extra={"error_code": "internal_error"})
+                    trace.fail(type(exc).__name__)
+                    if response_started:
+                        raise
+                    response = error_response(
+                        500, "internal_error", "Something went wrong on our side"
+                    )
+                    await response(scope, receive, send_with_id)
+                finally:
+                    # The pattern, not the address, which can hold search words.
+                    route = getattr(scope.get("route"), "path", None)
+                    trace.rename(f"{scope['method']} {route or 'unknown'}")
+                    trace.add(
+                        http__request__method=scope["method"],
+                        http__route=route,
+                        http__response__status_code=status,
+                    )
         finally:
             logger.info(
                 "request",
