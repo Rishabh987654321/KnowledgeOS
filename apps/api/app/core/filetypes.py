@@ -7,9 +7,16 @@ from pathlib import PurePosixPath
 TYPES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".txt": "text/plain",
     ".md": "text/markdown",
     ".markdown": "text/markdown",
+}
+
+# Office files are zip archives. The main part inside tells a document from a spreadsheet.
+OFFICE_PARTS = {
+    TYPES[".docx"]: "word/document.xml",
+    TYPES[".xlsx"]: "xl/workbook.xml",
 }
 
 
@@ -20,12 +27,12 @@ def type_from_name(filename: str) -> str | None:
 def content_matches(mime_type: str, content: bytes) -> bool:
     if mime_type == TYPES[".pdf"]:
         return content.startswith(b"%PDF-")
-    if mime_type == TYPES[".docx"]:
-        return _is_docx(content)
+    if mime_type in OFFICE_PARTS:
+        return _is_office(content, OFFICE_PARTS[mime_type])
     return _is_text(content)
 
 
-def _is_docx(content: bytes) -> bool:
+def _is_office(content: bytes, main_part: str) -> bool:
     if not content.startswith(b"PK\x03\x04"):
         return False
     try:
@@ -34,7 +41,7 @@ def _is_docx(content: bytes) -> bool:
             names = set(archive.namelist())
     except zipfile.BadZipFile, ValueError, NotImplementedError:
         return False
-    return {"[Content_Types].xml", "word/document.xml"} <= names
+    return {"[Content_Types].xml", main_part} <= names
 
 
 def _is_text(content: bytes) -> bool:

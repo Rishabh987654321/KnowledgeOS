@@ -34,7 +34,11 @@ UPLOAD_LINK_SECONDS = 600
 
 
 def _unsupported() -> ApiError:
-    return ApiError(415, "unsupported_file_type", "Upload a PDF, DOCX, TXT or Markdown file")
+    return ApiError(
+        415,
+        "unsupported_file_type",
+        "Upload a PDF, Word (.docx), Excel (.xlsx), TXT or Markdown file",
+    )
 
 
 async def start(

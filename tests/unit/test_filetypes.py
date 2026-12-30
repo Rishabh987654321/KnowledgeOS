@@ -28,6 +28,10 @@ PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
         (".docx", DOCX, True),
         (".docx", XLSX, False),
         (".docx", archive("evil.exe"), False),
+        (".xlsx", XLSX, True),
+        (".xlsx", DOCX, False),
+        (".xlsx", archive("xl/workbook.xml"), False),
+        (".xlsx", b"a,b\n1,2", False),
         (".docx", b"PK\x03\x04 broken", False),
         (".docx", b"%PDF-1.7", False),
         (".txt", "naïve café ✓".encode(), True),
@@ -43,7 +47,9 @@ def test_content_must_match_the_type(extension: str, content: bytes, accepted: b
     assert content_matches(TYPES[extension], content) is accepted
 
 
-@pytest.mark.parametrize("name", ["a.exe", "a.pdf.exe", "a", "pdf", "a.html", "a.svg", "a.doc"])
+@pytest.mark.parametrize(
+    "name", ["a.exe", "a.pdf.exe", "a", "pdf", "a.html", "a.svg", "a.doc", "a.xls", "a.xlsm"]
+)
 def test_other_extensions_are_refused(name: str) -> None:
     assert type_from_name(name) is None
 

@@ -127,14 +127,14 @@ export function Uploader({
           multiple
           hidden
           aria-label="Files to upload"
-          accept=".pdf,.docx,.txt,.md,.markdown"
+          accept=".pdf,.docx,.xlsx,.txt,.md,.markdown"
           onChange={(event) => {
             add(event.target.files);
             event.target.value = ""; // so the same file can be chosen again
           }}
         />
         <p className="basis-full text-xs text-text-muted">
-          Or drop files here. PDF, DOCX, TXT or Markdown, up to 10 MB each.
+          Or drop files here. PDF, Word (.docx), Excel (.xlsx), TXT or Markdown, up to 10 MB each.
         </p>
       </div>
       {items.length > 0 && (

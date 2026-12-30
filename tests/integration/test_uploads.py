@@ -1,6 +1,8 @@
 """Uploads against the real local storage container."""
 
 import asyncio
+import io
+import zipfile
 from uuid import UUID, uuid4
 
 import httpx
@@ -276,3 +278,21 @@ async def test_document_list_filters_and_pages(acme: Org) -> None:
     page = (await member.call("GET", f"{acme.path}/documents?limit=2")).json()
     assert await titles(f"?limit=2&cursor={page['next_cursor']}") == ["alpha"]
     assert await titles(f"?collection_id={uuid4()}") == []
+
+
+async def test_excel_file_is_accepted(acme: Org) -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as file:
+        for name in ("[Content_Types].xml", "xl/workbook.xml"):
+            file.writestr(name, "<x/>")
+    member = acme["member"]
+    upload = await upload_document(
+        acme,
+        member,
+        await create_collection(acme),
+        filename="Budget 2026.xlsx",
+        content=buffer.getvalue(),
+    )
+    found = await member.call("GET", f"{acme.path}/documents/{upload['document_id']}", expect=200)
+    latest = found.json()["latest_version"]
+    assert (latest["status"], latest["original_filename"]) == ("queued", "Budget 2026.xlsx")
