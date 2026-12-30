@@ -7,6 +7,7 @@ exactly what that user would find.
 import argparse
 import asyncio
 import os
+import shlex
 import sys
 
 from app.core.config import ApiSettings
@@ -25,7 +26,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 
 async def find_asker(
-    sessions: SessionFactory, email: str | None, slug: str | None
+    sessions: SessionFactory, question: str, email: str | None, slug: str | None
 ) -> tuple[CurrentUser, str]:
     async with tenant_session(sessions) as session:
         users = (await session.execute(select(User.id, User.email))).all()
@@ -41,8 +42,13 @@ async def find_asker(
         return found[0]
     if not found:
         raise SystemExit("No such user or organization. Sign up in the web app first.")
-    choices = "\n".join(f"  EMAIL={user.email} ORG={org}" for user, org in found)
-    raise SystemExit(f"Say who is asking by adding one of these:\n{choices}")
+    orgs = {org for _, org in found}
+    choices = "\n".join(
+        f"  make ask Q={shlex.quote(question)} EMAIL={user.email}"
+        + (f" ORG={org}" if len(orgs) > 1 else "")
+        for user, org in found
+    )
+    raise SystemExit(f"Who is asking? People can see different documents. Run one of:\n{choices}")
 
 
 def pages(start: int | None, end: int | None) -> str:
@@ -55,7 +61,7 @@ async def main(args: argparse.Namespace, settings: ApiSettings) -> None:
     engine = create_engine(settings.database_url.get_secret_value())
     sessions = create_session_factory(engine)
     try:
-        user, slug = await find_asker(sessions, args.email, args.org)
+        user, slug = await find_asker(sessions, args.question, args.email, args.org)
         async with open_providers(settings) as providers:
             asker = Asker(sessions, providers, settings)
             async for event in ask(asker, slug, user, args.question):

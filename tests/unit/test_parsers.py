@@ -184,3 +184,11 @@ async def test_the_parsing_process_gets_no_secrets(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
     await parse_safely(TXT, b"hello")
     assert seen["env"] == {}
+
+
+async def test_a_big_worker_does_not_use_up_the_parsers_memory_limit() -> None:
+    """On Linux a new process inherits the peak memory figure of the one that started it."""
+    limit = 256 * 1024 * 1024
+    ballast = b"x" * (limit + 64 * 1024 * 1024)
+    del ballast
+    assert (await parse_safely(TXT, b"hello", memory_bytes=limit)).blocks

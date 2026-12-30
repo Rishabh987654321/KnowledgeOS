@@ -25,7 +25,7 @@ Ctrl-C stops the web app, API and worker. The database and file storage keep run
 | Command | What it does |
 |---|---|
 | `make check` | Lint, types and tests. Run before finishing a task |
-| `make ask Q="..."` | Ask a question about your uploaded documents, as one of your users |
+| `make ask Q="..."` | Ask a question about your uploaded documents, as one of your users. Add `EMAIL=...` if there are several |
 | `make eval` | Measure search quality with the real models. `make eval-answers` measures answers |
 | `make test-e2e` | Browser tests, with their own servers and a fake login service |
 | `make api-types` | Regenerate the web app's types after changing the API |
