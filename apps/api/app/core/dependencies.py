@@ -4,16 +4,19 @@ Endpoints use these and never repeat the logic.
 """
 
 from collections.abc import AsyncIterator, Callable, Coroutine
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from knowledgeos_common.storage import Storage
 from knowledgeos_db import tenant_session
 from knowledgeos_db.session import SessionFactory
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import ApiSettings
 from app.core.errors import ApiError
 from app.core.roles import Role
 from app.core.tokens import InvalidTokenError
@@ -71,8 +74,15 @@ async def current_user(
 User = Annotated[CurrentUser, Depends(current_user)]
 
 
-async def current_membership(slug: str, sessions: Sessions, user: User) -> AsyncIterator[Workspace]:
-    """The one place a workspace is resolved. The tenant ID never comes from the client."""
+@asynccontextmanager
+async def open_workspace(
+    slug: str, sessions: SessionFactory, user: CurrentUser
+) -> AsyncIterator[Workspace]:
+    """The one place a workspace is resolved. The tenant ID never comes from the client.
+
+    Requests that also call storage open it more than once, so that no transaction stays open
+    during the call. Every opening checks membership again.
+    """
     async with tenant_session(sessions, user_id=user.id) as session:
         found = await organizations.find_active_membership(session, slug, user.id)
         if found is None:
@@ -86,6 +96,11 @@ async def current_membership(slug: str, sessions: Sessions, user: User) -> Async
             role=Role(found.role),
             user=user,
         )
+
+
+async def current_membership(slug: str, sessions: Sessions, user: User) -> AsyncIterator[Workspace]:
+    async with open_workspace(slug, sessions, user) as workspace:
+        yield workspace
 
 
 # scope="function": commit before the response is sent, so a failed commit is never a success.
@@ -107,3 +122,17 @@ def require_role(minimum: Role) -> Callable[..., Coroutine[Any, Any, Workspace]]
 
 AdminWorkspace = Annotated[Workspace, Depends(require_role(Role.admin), scope="function")]
 OwnerWorkspace = Annotated[Workspace, Depends(require_role(Role.owner), scope="function")]
+
+
+def storage(request: Request) -> Storage:
+    found: Storage = request.app.state.storage
+    return found
+
+
+def settings(request: Request) -> ApiSettings:
+    found: ApiSettings = request.app.state.settings
+    return found
+
+
+Files = Annotated[Storage, Depends(storage)]
+Settings = Annotated[ApiSettings, Depends(settings)]

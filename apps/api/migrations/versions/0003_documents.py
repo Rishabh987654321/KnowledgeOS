@@ -32,8 +32,10 @@ SCHEMA = (
       user_id UUID NOT NULL,
       access_level TEXT NOT NULL CHECK (access_level IN ('read','write','manage')),
       PRIMARY KEY (tenant_id, collection_id, user_id),
-      FOREIGN KEY (tenant_id, collection_id) REFERENCES collections (tenant_id, id) ON DELETE CASCADE,
-      FOREIGN KEY (tenant_id, user_id) REFERENCES organization_members (tenant_id, user_id) ON DELETE CASCADE
+      FOREIGN KEY (tenant_id, collection_id) REFERENCES collections (tenant_id, id)
+        ON DELETE CASCADE,
+      FOREIGN KEY (tenant_id, user_id) REFERENCES organization_members (tenant_id, user_id)
+        ON DELETE CASCADE
     )
     """,
     """
@@ -115,7 +117,8 @@ SCHEMA = (
       WHERE status IN ('queued','running') AND kind = 'delete'
     """,
     """
-    CREATE INDEX ingestion_jobs_claim ON ingestion_jobs (run_after) WHERE status IN ('queued','running')
+    CREATE INDEX ingestion_jobs_claim ON ingestion_jobs (run_after)
+      WHERE status IN ('queued','running')
     """,
 )
 

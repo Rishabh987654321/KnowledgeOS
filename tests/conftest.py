@@ -9,10 +9,11 @@ from pathlib import Path
 import httpx
 import pytest
 from dotenv import dotenv_values
+from knowledgeos_common.storage import S3Storage, open_storage
 from knowledgeos_db import create_engine
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from support import Org, client_for, create_org, create_test_app
+from support import Org, client_for, create_org, create_test_app, storage_settings
 
 ROOT = Path(__file__).resolve().parent.parent
 TEST_DATABASE = "knowledgeos_test"
@@ -93,6 +94,12 @@ async def clean_database(owner_engine: AsyncEngine) -> AsyncIterator[None]:
 async def api(migrated: dict[str, str], clean_database: None) -> AsyncIterator[httpx.AsyncClient]:
     async with client_for(create_test_app(migrated["DATABASE_URL"])) as client:
         yield client
+
+
+@pytest.fixture
+async def storage() -> AsyncIterator[S3Storage]:
+    async with open_storage(storage_settings()) as opened:
+        yield opened
 
 
 @pytest.fixture

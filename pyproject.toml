@@ -47,3 +47,7 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "SIM", "RUF"]
 [tool.mypy]
 strict = true
 packages = ["app", "worker", "knowledgeos_common", "knowledgeos_db", "knowledgeos_rag"]
+
+[[tool.mypy.overrides]]
+module = ["aiobotocore.*", "botocore.*"]
+ignore_missing_imports = true

@@ -11,5 +11,8 @@ settings = ApiSettings(
     auth_issuer_url="https://unused.invalid",
     auth_jwks_url="https://unused.invalid",
     supabase_publishable_key="unused",
+    s3_endpoint_url="http://unused.invalid",
+    s3_access_key_id=SecretStr("unused"),
+    s3_secret_access_key=SecretStr("unused"),
 )
 print(json.dumps(create_app(settings).openapi(), indent=2))

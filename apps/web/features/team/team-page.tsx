@@ -1,10 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { ConfirmButton } from "@/components/confirm-button";
 import { FormError } from "@/components/form";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { List, listRow as row } from "@/components/list";
 import { useWorkspace } from "@/features/workspace/context";
 import { messageOf, type Role } from "@/lib/api/client";
 import {
@@ -16,7 +15,6 @@ import {
   useTransferOwnership,
   type Member,
 } from "./api";
-import { ConfirmButton } from "./confirm-button";
 import { InviteDialog } from "./invite-dialog";
 
 const ROLE_NAMES: Record<Role, string> = {
@@ -26,55 +24,6 @@ const ROLE_NAMES: Record<Role, string> = {
   viewer: "Viewer",
 };
 const ASSIGNABLE: Role[] = ["admin", "member", "viewer"];
-const row = "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3";
-
-type ListQuery = {
-  isPending: boolean;
-  isError: boolean;
-  error: unknown;
-  refetch: () => unknown;
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  fetchNextPage: () => unknown;
-};
-
-function List({ label, query, children }: { label: string; query: ListQuery; children: ReactNode }) {
-  if (query.isPending) {
-    return (
-      <div role="status" aria-label={`Loading ${label}`} className="space-y-2">
-        <Skeleton className="h-14 rounded-xl" />
-        <Skeleton className="h-14 rounded-xl" />
-      </div>
-    );
-  }
-  if (query.isError) {
-    return (
-      <div className="flex items-center justify-between gap-4 rounded-xl border bg-surface p-4">
-        <p>{messageOf(query.error)}</p>
-        <Button variant="outline" className="h-11 md:h-9" onClick={() => query.refetch()}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <div className="space-y-3">
-      <ul aria-label={label} className="divide-y rounded-xl border bg-surface">
-        {children}
-      </ul>
-      {query.hasNextPage && (
-        <Button
-          variant="outline"
-          className="h-11 md:h-9"
-          disabled={query.isFetchingNextPage}
-          onClick={() => query.fetchNextPage()}
-        >
-          Show more
-        </Button>
-      )}
-    </div>
-  );
-}
 
 function Members() {
   const { workspace, me, isAdmin } = useWorkspace();

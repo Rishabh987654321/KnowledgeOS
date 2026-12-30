@@ -16,6 +16,7 @@ ALLOWED_FIELDS = (
     "error_code",
     "error_type",
     "service",
+    "count",
 )
 
 
@@ -63,5 +64,5 @@ def configure_logging(level: str) -> None:
     access.handlers = []
     access.propagate = False
     # HTTP clients log full URLs at INFO, which would include signed links and queries.
-    for name in ("httpx", "httpcore"):
+    for name in ("httpx", "httpcore", "aiobotocore", "botocore"):
         logging.getLogger(name).setLevel(logging.WARNING)

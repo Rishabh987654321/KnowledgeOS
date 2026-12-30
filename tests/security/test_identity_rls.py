@@ -1,4 +1,4 @@
-"""Phase 2 tables, straight through SQL as the runtime roles, with no help from the API."""
+"""Every tenant table, straight through SQL as the runtime roles, with no help from the API."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -21,7 +21,22 @@ INSERTS = {
     " VALUES (:unique, :tenant, 'platform')",
     "audit_logs": "INSERT INTO audit_logs (tenant_id, actor_id, action)"
     " VALUES (:tenant, :user, 'test')",
+    # In the order they depend on each other. Each tenant's IDs are derived from its own ID.
+    "collections": "INSERT INTO collections (id, tenant_id, name, created_by)"
+    " VALUES (:tenant, :tenant, :unique, :user)",
+    "collection_members": "INSERT INTO collection_members"
+    " (tenant_id, collection_id, user_id, access_level)"
+    " VALUES (:tenant, :tenant, :user, 'read')",
+    "documents": "INSERT INTO documents (id, tenant_id, collection_id, title, uploaded_by)"
+    " VALUES (:tenant, :tenant, :tenant, 't', :user)",
+    "document_versions": "INSERT INTO document_versions (id, tenant_id, document_id,"
+    " version_number, original_filename, mime_type, size_bytes, storage_key, status, uploaded_by)"
+    " VALUES (:tenant, :tenant, :tenant, 1, 'f', 'text/plain', 1, :unique, 'ready', :user)",
+    "ingestion_jobs": "INSERT INTO ingestion_jobs (tenant_id, document_id, version_id, kind)"
+    " VALUES (:tenant, :tenant, :tenant, 'ingest')",
 }
+# The worker claims jobs from every tenant, so it sees them all. Tested on its own below.
+WORKER_SEES_ALL = {"ingestion_jobs"}
 # Tables that hold no tenant data. Adding one here needs a reason in docs/Database.md.
 NO_RLS = {"users", "alembic_version"}
 
@@ -77,7 +92,14 @@ def test_every_tenant_model_is_covered_here() -> None:
 
 @pytest.mark.parametrize("role_engine", ["app_engine", "worker_engine"], indirect=True)
 @pytest.mark.parametrize("table", [*INSERTS, "organizations"])
-async def test_rows_stay_in_their_tenant(role_engine: AsyncEngine, seed: Seed, table: str) -> None:
+async def test_rows_stay_in_their_tenant(
+    role_engine: AsyncEngine, seed: Seed, table: str, request: pytest.FixtureRequest
+) -> None:
+    if table in WORKER_SEES_ALL and "worker_engine" in request.node.name:
+        async with role_engine.connect() as connection:
+            tenants = await connection.scalars(text(f"SELECT tenant_id FROM {table}"))  # noqa: S608
+            assert set(tenants) == {seed.a, seed.b}
+        return
     factory = create_session_factory(role_engine)
     column = "id" if table == "organizations" else "tenant_id"
     query = text(f"SELECT {column} FROM {table}")  # noqa: S608
@@ -111,6 +133,11 @@ async def test_cannot_change_or_delete_another_tenants_rows(
             "UPDATE organizations SET name = 'taken over' WHERE id = :b",
             "DELETE FROM organizations WHERE id = :b",
             "DELETE FROM invitations WHERE tenant_id = :b",
+            "UPDATE collections SET visibility = 'org' WHERE tenant_id = :b",
+            "DELETE FROM collection_members WHERE tenant_id = :b",
+            "UPDATE documents SET title = 'x' WHERE tenant_id = :b",
+            "UPDATE document_versions SET status = 'failed' WHERE tenant_id = :b",
+            "DELETE FROM ingestion_jobs WHERE tenant_id = :b",
         ):
             result: Any = await session.execute(text(statement), {"b": seed.b})
             assert result.rowcount == 0, statement
@@ -185,3 +212,39 @@ async def test_database_rejects_bad_slugs(
                 text("INSERT INTO organizations (id, name, slug) VALUES (:id, 'n', :slug)"),
                 {"id": tenant, "slug": slug},
             )
+
+
+async def test_worker_finds_unfinished_uploads_but_no_other_versions(
+    worker_engine: AsyncEngine, seed: Seed
+) -> None:
+    factory = create_session_factory(worker_engine)
+    versions = text("SELECT tenant_id FROM document_versions")
+    async with tenant_session(factory, tenant_id=seed.b) as session:
+        await session.execute(text("UPDATE document_versions SET status = 'pending_upload'"))
+    async with factory() as session:
+        assert list(await session.scalars(versions)) == [seed.b]  # not the finished one of A
+        # Finding it gives no right to change or delete it without choosing the tenant.
+        deleted: Any = await session.execute(text("DELETE FROM document_versions"))
+        assert deleted.rowcount == 0
+
+
+async def test_a_document_cannot_point_at_another_documents_version(
+    app_engine: AsyncEngine, seed: Seed
+) -> None:
+    factory = create_session_factory(app_engine)
+    other = uuid4()
+    async with tenant_session(factory, tenant_id=seed.a) as session:
+        await session.execute(
+            text(
+                "INSERT INTO documents (id, tenant_id, collection_id, title, uploaded_by)"
+                " VALUES (:id, :tenant, :tenant, 't', :user)"
+            ),
+            {"id": other, "tenant": seed.a, "user": seed.user_a},
+        )
+    for version in (seed.a, seed.b):  # another document's, then another tenant's
+        with pytest.raises(IntegrityError, match="documents_current_version_fk"):
+            async with tenant_session(factory, tenant_id=seed.a) as session:
+                await session.execute(
+                    text("UPDATE documents SET current_version_id = :v WHERE id = :id"),
+                    {"v": version, "id": other},
+                )

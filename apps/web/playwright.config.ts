@@ -46,6 +46,7 @@ export default defineConfig({
         AUTH_ISSUER_URL: `${AUTH}/auth/v1`,
         AUTH_JWKS_URL: `${AUTH}/auth/v1/.well-known/jwks.json`,
         SUPABASE_PUBLISHABLE_KEY: "e2e",
+        S3_BUCKET: "knowledgeos-test",
       },
     },
     {

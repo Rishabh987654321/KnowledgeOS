@@ -21,3 +21,4 @@ openapi.tmp.json
 next-env.d.ts
 playwright-report/
 test-results/
+CLAUDE.md

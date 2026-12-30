@@ -4,9 +4,18 @@ import signal
 import sys
 from pathlib import Path
 
+from support import storage_settings
+
 
 async def start(cwd: Path, url: str) -> asyncio.subprocess.Process:
     env = {k: v for k, v in os.environ.items() if k != "WORKER_DATABASE_URL"}
+    storage = storage_settings()
+    env |= {
+        "S3_ENDPOINT_URL": storage.s3_endpoint_url,
+        "S3_BUCKET": storage.s3_bucket,
+        "S3_ACCESS_KEY_ID": storage.s3_access_key_id.get_secret_value(),
+        "S3_SECRET_ACCESS_KEY": storage.s3_secret_access_key.get_secret_value(),
+    }
     if url:
         env["WORKER_DATABASE_URL"] = url
     return await asyncio.create_subprocess_exec(

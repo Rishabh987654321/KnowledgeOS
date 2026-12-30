@@ -5,9 +5,10 @@ import httpx
 from fastapi import FastAPI
 from knowledgeos_common.logging import configure_logging
 from knowledgeos_common.settings import AppEnv, ConfigError, exit_config_error
+from knowledgeos_common.storage import open_storage
 from knowledgeos_db import create_engine, create_session_factory
 
-from app.api.v1 import account, health, workspace
+from app.api.v1 import account, collections, documents, health, workspace
 from app.core.config import ApiSettings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.identity_provider import SupabaseIdentityProvider
@@ -25,8 +26,10 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     http = httpx.AsyncClient(timeout=5)
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        yield
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with open_storage(settings) as storage:
+            app.state.storage = storage
+            yield
         await http.aclose()
         await engine.dispose()
 
@@ -38,6 +41,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         docs_url="/api/v1/docs" if docs_enabled else None,
         redoc_url=None,
     )
+    app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
     app.state.token_verifier = TokenVerifier(
@@ -52,6 +56,12 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     )
     app.add_middleware(RequestContextMiddleware)
     register_error_handlers(app)
-    for router in (health.router, account.router, workspace.router):
+    for router in (
+        health.router,
+        account.router,
+        workspace.router,
+        collections.router,
+        documents.router,
+    ):
         app.include_router(router, prefix="/api/v1")
     return app

@@ -9,6 +9,9 @@ AUTH = {
     "AUTH_ISSUER_URL": "https://auth.test/auth/v1",
     "AUTH_JWKS_URL": "https://auth.test/auth/v1/jwks.json",
     "SUPABASE_PUBLISHABLE_KEY": "publishable",
+    "S3_ENDPOINT_URL": "https://storage.test",
+    "S3_ACCESS_KEY_ID": "id",
+    "S3_SECRET_ACCESS_KEY": "secret",
 }
 NAMES = ("APP_ENV", "LOG_LEVEL", "DATABASE_URL", "EMBEDDED_WORKER", "SCANNER_PROVIDER")
 
