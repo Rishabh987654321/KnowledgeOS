@@ -1,32 +1,12 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
-import { createOrganization, newPerson, unique } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { createCollection, createOrganization, join, newPerson, unique } from "./helpers";
 
 const pdf = (name: string, text = "%PDF-1.7\nhello") => ({
   name,
   mimeType: "application/pdf",
   buffer: Buffer.from(text),
 });
-
-async function createCollection(page: Page, name: string, visibility: "org" | "private" = "org") {
-  await page.getByRole("link", { name: "Knowledge Base" }).click();
-  await page.getByRole("button", { name: "New collection" }).click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("Who can see it").selectOption(visibility);
-  await page.getByRole("button", { name: "Create collection" }).click();
-  await expect(page.getByRole("list", { name: "Collections" })).toContainText(name);
-}
-
-async function join(owner: Page, guest: { page: Page; email: string }, org: string, role: string) {
-  await owner.goto(`/org/${org}/team`);
-  await owner.getByRole("button", { name: "Invite someone" }).click();
-  await owner.getByLabel("Email").fill(guest.email);
-  await owner.getByLabel("Role", { exact: true }).selectOption(role);
-  await owner.getByRole("button", { name: "Create invitation link" }).click();
-  await guest.page.goto(await owner.getByLabel(/Invitation link for/).inputValue());
-  await guest.page.getByRole("button", { name: "Join organization" }).click();
-  await expect(guest.page).toHaveURL(`/org/${org}/team`);
-}
 
 test("upload files, refuse a fake one, then download", async ({ browser }) => {
   const { page } = await newPerson(browser);

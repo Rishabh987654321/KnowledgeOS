@@ -116,6 +116,20 @@ def test_citations_are_checked(answer: str, text: str, status: str, cited: list[
     assert (checked.text, checked.status, checked.cited) == (text, status, cited)
 
 
+@pytest.mark.parametrize(
+    ("answer", "status"),
+    [
+        ("VPN-1042 means it expired [S1].", "verified"),
+        ("VPN\u20111042 means it expired [S1].", "verified"),  # models like this hyphen
+        ("VPN\u20111044 means it expired [S1].", "unverified"),
+        ("It expired in 2031 [S1].", "verified"),  # plain numbers may be worked out
+    ],
+)
+def test_a_code_that_was_copied_wrong_is_not_verified(answer: str, status: str) -> None:
+    given = '<source id="S1" section="VPN-1042">Expired.</source>'
+    assert check_citations(answer, {"S1"}, given).status == status
+
+
 def test_the_code_word_for_no_answer_is_never_shown() -> None:
     for text in (NO_ANSWER, f"Hello {NO_ANSWER} there"):
         shown = ""

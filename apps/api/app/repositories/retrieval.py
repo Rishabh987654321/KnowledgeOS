@@ -62,22 +62,25 @@ async def search(
     tenant_id: UUID,
     user_id: UUID,
     *,
-    query: str,
-    embedding: Sequence[float] | None,
+    queries: Sequence[str],
+    embeddings: Sequence[Sequence[float]] | None,
     embedding_model: str,
     collection_ids: Sequence[UUID] | None = None,
     keywords: bool = True,
     each: int = 40,
     keep: int = 25,
 ) -> list[Candidate]:
-    """Best first. Without an embedding it searches by keyword only."""
+    """Best first. Several queries are ways to ask the same thing: what most of them find wins.
+
+    Without embeddings it searches by keyword only.
+    """
     who = {
         "tenant_id": tenant_id,
         "user_id": user_id,
         "collection_ids": None if collection_ids is None else list(collection_ids),
     }
     rankings = []
-    if embedding is not None:
+    for embedding in embeddings or ():
         found = await session.scalars(
             VECTOR,
             {
@@ -88,7 +91,7 @@ async def search(
             },
         )
         rankings.append(found.all())
-    if keywords:
+    for query in queries if keywords else ():
         found = await session.scalars(KEYWORD, {**who, "query": query, "limit": each})
         rankings.append(found.all())
     best = fuse(*rankings)[:keep]

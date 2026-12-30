@@ -30,7 +30,7 @@ from knowledgeos_rag.retrieval import Candidate
 from knowledgeos_rag.tokens import count_tokens
 
 from app.core.config import ApiSettings
-from app.core.dependencies import CurrentUser, open_workspace
+from app.core.dependencies import CurrentUser, Workspace, open_workspace
 from app.core.errors import ApiError
 from app.repositories import retrieval, usage
 from app.repositories.usage import Spent
@@ -52,6 +52,13 @@ class Token:
 
 
 @dataclass(frozen=True)
+class Sources:
+    """What the model was given. Kept on the server, to check an answer that is stopped midway."""
+
+    found: list[Source]
+
+
+@dataclass(frozen=True)
 class Answer:
     """The checked text replaces the streamed one: unknown citations are gone from it."""
 
@@ -59,6 +66,7 @@ class Answer:
     status: CitationStatus
     citations: list[Source]
     cut_short: bool = False
+    model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +80,7 @@ class Asker:
 class _Tally:
     spent: list[Spent] = field(default_factory=list)
     answered: bool = False
+    failed: bool = False
 
 
 async def ask(
@@ -80,60 +89,85 @@ async def ask(
     user: CurrentUser,
     question: str,
     collection_ids: Sequence[UUID] | None = None,
-) -> AsyncGenerator[Stage | Token | Answer]:
+) -> AsyncGenerator[Stage | Token | Sources | Answer]:
+    """One question on its own, without a conversation."""
+    question = clean_question(question)
+    async with open_workspace(slug, asker.sessions, user) as workspace:
+        chat_id = await reserve(workspace, asker.settings)
+    work = answer_reserved(asker, slug, user, question, chat_id, collection_ids=collection_ids)
+    async with aclosing(work) as events:
+        async for event in events:
+            yield event
+
+
+def clean_question(question: str) -> str:
     question = question.strip()
     if not question or len(question) > MAX_QUESTION_CHARS or "\x00" in question:
         raise ApiError(
             422, "validation_error", f"Ask a question of up to {MAX_QUESTION_CHARS} characters"
         )
-    chat_id = await _reserve(asker, slug, user)
+    return question
+
+
+async def answer_reserved(
+    asker: Asker,
+    slug: str,
+    user: CurrentUser,
+    question: str,
+    chat_id: UUID,
+    *,
+    collection_ids: Sequence[UUID] | None = None,
+    earlier: Sequence[str] = (),
+) -> AsyncGenerator[Stage | Token | Sources | Answer]:
+    """`chat_id` comes from `reserve`. It is given back if no model answers."""
     tally = _Tally()
     try:
         # Closed at once when the reader leaves, which also ends the request to the model.
-        answering = _answer(asker, slug, user, question, collection_ids, tally)
+        answering = _answer(asker, slug, user, question, collection_ids, earlier, tally)
         async with aclosing(answering) as events:
             async for event in events:
                 yield event
-    except LLMBusyError as exc:
+    except Exception as exc:
+        tally.failed = True
+        if not isinstance(exc, LLMError | AnswerInterruptedError):
+            raise
+        if not isinstance(exc, LLMBusyError):
+            raise ApiError(
+                503, "provider_unavailable", "The AI model stopped responding. Try again."
+            ) from exc
         raise ApiError(
             429,
             "provider_quota_exceeded",
             "The free AI models are busy or have reached their limit. Try again later.",
             headers={"Retry-After": str(exc.retry_after)},
         ) from exc
-    except (LLMError, AnswerInterruptedError) as exc:
-        raise ApiError(
-            503, "provider_unavailable", "The AI model stopped responding. Try again."
-        ) from exc
     finally:
         await _settle(asker, slug, user, chat_id, tally)
 
 
-async def _reserve(asker: Asker, slug: str, user: CurrentUser) -> UUID:
+async def reserve(workspace: Workspace, limits: ApiSettings) -> UUID:
     """Counts the question before anything is spent on it, or refuses it."""
-    limits = asker.settings
-    async with open_workspace(slug, asker.sessions, user) as workspace:
-        everyone = await usage.count_chat(workspace.session)  # first: it makes the others wait
-        mine, ours = await usage.chats_today(workspace.session, workspace.tenant_id, user.id)
-        for used, limit, scope, message in (
-            (mine, limits.max_chats_per_user_day, "user", "You've asked today's"),
-            (
-                ours,
-                limits.max_chats_per_tenant_day,
-                "tenant",
-                "Your team has asked today's",
-            ),
-            (everyone - 1, limits.max_chats_global_day, "app", "KnowledgeOS has answered today's"),
-        ):
-            if used >= limit:  # raising also undoes the count
-                raise ApiError(
-                    429,
-                    "quota_exceeded",
-                    f"{message} {limit} questions. More are available tomorrow.",
-                    details={"scope": scope, "limit": limit},
-                    headers={"Retry-After": str(seconds_until_midnight())},
-                )
-        return await usage.add_chat(workspace.session, workspace.tenant_id, user.id)
+    everyone = await usage.count_chat(workspace.session)  # first: it makes the others wait
+    mine, ours = await usage.chats_today(workspace.session, workspace.tenant_id, workspace.user.id)
+    for used, limit, scope, message in (
+        (mine, limits.max_chats_per_user_day, "user", "You've asked today's"),
+        (
+            ours,
+            limits.max_chats_per_tenant_day,
+            "tenant",
+            "Your team has asked today's",
+        ),
+        (everyone - 1, limits.max_chats_global_day, "app", "KnowledgeOS has answered today's"),
+    ):
+        if used >= limit:  # raising also undoes the count
+            raise ApiError(
+                429,
+                "quota_exceeded",
+                f"{message} {limit} questions. More are available tomorrow.",
+                details={"scope": scope, "limit": limit},
+                headers={"Retry-After": str(seconds_until_midnight())},
+            )
+    return await usage.add_chat(workspace.session, workspace.tenant_id, workspace.user.id)
 
 
 async def _settle(asker: Asker, slug: str, user: CurrentUser, chat_id: UUID, tally: _Tally) -> None:
@@ -142,7 +176,8 @@ async def _settle(asker: Asker, slug: str, user: CurrentUser, chat_id: UUID, tal
             await usage.record(
                 workspace.session, workspace.tenant_id, user.id, chat_id, tally.spent
             )
-            if not tally.answered:
+            # Someone who stops it early keeps it counted, or stopping would get around the limit.
+            if tally.failed and not tally.answered:
                 await usage.give_back_chat(workspace.session, workspace.tenant_id, chat_id)
     except ApiError:  # removed from the organization meanwhile: the question stays counted
         logger.info("usage not recorded")
@@ -154,19 +189,21 @@ async def _answer(
     user: CurrentUser,
     question: str,
     collection_ids: Sequence[UUID] | None,
+    earlier: Sequence[str],
     tally: _Tally,
-) -> AsyncGenerator[Stage | Token | Answer]:
+) -> AsyncGenerator[Stage | Token | Sources | Answer]:
     started = time.monotonic()
     yield Stage("retrieving")
     embeddings = asker.providers.embeddings
-    vector = await embed_question(asker.providers, question, tally.spent)
+    queries = search_queries(question, earlier)
+    vectors = await embed_questions(asker.providers, queries, tally.spent)
     async with open_workspace(slug, asker.sessions, user) as workspace:
         candidates = await retrieval.search(
             workspace.session,
             workspace.tenant_id,
             user.id,
-            query=question,
-            embedding=vector,
+            queries=queries,
+            embeddings=vectors,
             embedding_model=embeddings.model,
             collection_ids=collection_ids,
         )
@@ -177,11 +214,12 @@ async def _answer(
 
     if asker.providers.reranker:
         yield Stage("reranking")
-    candidates = await rerank(asker.providers, question, candidates, tally.spent)
-    prompt = await asyncio.to_thread(build_prompt, question, candidates)
+    candidates = await rerank(asker.providers, queries[-1], candidates, tally.spent)
+    prompt = await asyncio.to_thread(build_prompt, question, candidates, earlier)
+    yield Sources(prompt.sources)
 
     yield Stage("generating")
-    text, shown, cut_short = "", 0, False
+    text, shown, cut_short, model = "", 0, False, None
     async with aclosing(generate(asker.providers.llms, prompt)) as pieces:
         async for piece in pieces:
             if isinstance(piece, Finish):
@@ -190,7 +228,7 @@ async def _answer(
                         "chat", piece.provider, piece.model, piece.input_tokens, piece.output_tokens
                     )
                 )
-                cut_short = piece.cut_short
+                cut_short, model = piece.cut_short, piece.model
                 logger.info(
                     "model finished",
                     extra={
@@ -206,10 +244,10 @@ async def _answer(
             if ready := _showable(text)[shown:]:
                 shown += len(ready)
                 yield Token(ready)
-    checked = check_citations(text, {source.label for source in prompt.sources})
+    checked = check_citations(text, {source.label for source in prompt.sources}, prompt.user)
     sources = {source.label: source for source in prompt.sources}
     yield Answer(
-        checked.text, checked.status, [sources[label] for label in checked.cited], cut_short
+        checked.text, checked.status, [sources[label] for label in checked.cited], cut_short, model
     )
 
 
@@ -222,22 +260,30 @@ def _showable(text: str) -> str:
     return text
 
 
-async def embed_question(
-    providers: Providers, question: str, spent: list[Spent]
-) -> list[float] | None:
+def search_queries(question: str, earlier: Sequence[str]) -> list[str]:
+    """ "What about contractors?" means nothing alone, so it is also searched together with the
+    question before it. The fullest one comes last."""
+    if not earlier:
+        return [question]
+    return [question, f"{earlier[-1]}\n{question}"]
+
+
+async def embed_questions(
+    providers: Providers, questions: list[str], spent: list[Spent]
+) -> list[list[float]] | None:
     """None means: search by keyword only. That still finds a lot, so it beats failing."""
     embeddings = providers.embeddings
     try:
         async with asyncio.timeout(SEARCH_MODEL_SECONDS):
-            [vector] = await embeddings.embed([question])
+            vectors = await embeddings.embed(questions)
     except (EmbeddingError, TimeoutError) as exc:
         code = exc.code if isinstance(exc, EmbeddingError) else "embedding_timeout"
         logger.warning("searching by keyword only", extra={"error_code": code})
         return None
     spent.append(
-        Spent("embedding", embeddings.provider, embeddings.model, count_tokens([question])[0])
+        Spent("embedding", embeddings.provider, embeddings.model, sum(count_tokens(questions)))
     )
-    return vector
+    return vectors
 
 
 async def rerank(

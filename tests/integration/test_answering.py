@@ -12,9 +12,6 @@ from app.core.dependencies import CurrentUser
 from app.core.errors import ApiError
 from app.services import answering
 from app.services.answering import Answer, Asker, Stage, Token, ask
-from documents import handbook_pdf
-from knowledgeos_common.scanner import NoScanner
-from knowledgeos_common.storage import S3Storage
 from knowledgeos_db import create_engine, create_session_factory
 from knowledgeos_rag.context import NO_ANSWER, Prompt
 from knowledgeos_rag.embeddings import EmbeddingQuotaError, FakeEmbeddings
@@ -23,10 +20,7 @@ from knowledgeos_rag.providers import Providers
 from knowledgeos_rag.rerank import FakeReranker, RerankError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from support import Org, api_settings, create_collection, upload_document
-from worker.ingest import Tools
-from worker.queue import claim
-from worker.runner import run_job
+from support import Org, api_settings
 
 QUESTION = "How many working days of annual leave do employees receive?"
 
@@ -55,19 +49,6 @@ async def asker(migrated: dict[str, str]) -> AsyncGenerator[Asker]:
     settings = api_settings(migrated["DATABASE_URL"])
     yield Asker(create_session_factory(engine), providers, settings)
     await engine.dispose()
-
-
-@pytest.fixture
-async def handbook(acme: Org, worker_engine: AsyncEngine, storage: S3Storage) -> str:
-    collection = await create_collection(acme, visibility="private")
-    await upload_document(
-        acme, acme["member"], collection, filename="handbook.pdf", content=handbook_pdf()
-    )
-    sessions = create_session_factory(worker_engine)
-    job = await claim(sessions)
-    assert job
-    await run_job(Tools(sessions, storage, FakeEmbeddings(), NoScanner()), job)
-    return collection
 
 
 async def person(org: Org, role: str) -> CurrentUser:
@@ -241,6 +222,11 @@ async def test_leaving_early_still_counts_the_question(
             if isinstance(event, Token):
                 break
     assert (await counts(owner_engine))["app chat"][0] == 1
+
+    # Also before the first word: otherwise stopping would get around the limit.
+    async with aclosing(ask(asker, acme.slug, user, QUESTION)) as stream:
+        assert isinstance(await anext(stream), Stage)
+    assert (await counts(owner_engine))["app chat"][0] == 2
 
 
 @pytest.mark.parametrize(

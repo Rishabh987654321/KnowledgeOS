@@ -44,7 +44,7 @@ describe("proxyToApi", () => {
     expect(response.headers.get("x-request-id")).toBe("req_1");
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(response.headers.get("server")).toBeNull();
-    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("cache-control")).toBe("no-store, no-transform");
   });
 
   it("sends the session's token, not one supplied by the browser", async () => {
@@ -81,6 +81,21 @@ describe("proxyToApi", () => {
     expect((await reader.read()).value).toBe("first");
     finish();
     expect((await reader.read()).value).toBe("last");
+  });
+
+  it("closes the API's connection when the reader leaves", async () => {
+    let closed: () => void;
+    const left = new Promise<void>((resolve) => (closed = resolve));
+    const base = await api((_, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("first");
+      res.on("close", () => closed());
+    });
+    const response = await proxyToApi(new Request(`${WEB}/api/v1/stream`), base);
+    const reader = response.body!.getReader();
+    await reader.read();
+    await reader.cancel();
+    await left;
   });
 
   it("sends the body of a same-origin change", async () => {

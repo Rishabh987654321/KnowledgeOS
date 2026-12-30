@@ -24,7 +24,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 from app.core.dependencies import CurrentUser, open_workspace  # noqa: E402
 from app.core.errors import ApiError  # noqa: E402
 from app.repositories.retrieval import search  # noqa: E402
-from app.services.answering import Answer, Asker, ask, embed_question, rerank  # noqa: E402
+from app.services.answering import Answer, Asker, ask, embed_questions, rerank  # noqa: E402
 from conftest import TEST_DATABASE, URL_NAMES, alembic  # noqa: E402
 from corpus import CORPUS, may_read  # noqa: E402
 from dotenv import dotenv_values  # noqa: E402
@@ -180,7 +180,7 @@ async def measure_search(here: World, cases: list[dict[str, Any]]) -> dict[str, 
     for case in cases:
         user = await here.user(case)
         question = case["question"]
-        vector = await timed("embed", lambda q=question: embed_question(providers, q, []))
+        vector = await timed("embed", lambda q=question: embed_questions(providers, [q], []))
         assert vector, "the embedding model didn't answer, so the numbers would mean nothing"
         readable = may_read(case["tenant"], case["user"])
         hybrid: list[Candidate] = []
@@ -195,8 +195,8 @@ async def measure_search(here: World, cases: list[dict[str, Any]]) -> dict[str, 
                 async with open_workspace(case["tenant"], here.asker.sessions, user) as workspace:
                     session, tenant = workspace.session, workspace.tenant_id
                     options = {
-                        "query": question,
-                        "embedding": vector if use_vector else None,
+                        "queries": [question],
+                        "embeddings": vector if use_vector else None,
                         "embedding_model": providers.embeddings.model,
                         "keywords": use_keywords,
                     }

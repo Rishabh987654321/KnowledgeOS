@@ -53,8 +53,8 @@ class Finder:
                     session,
                     tenant_id,
                     user_id,
-                    query="secret salary plan",
-                    embedding=embedding,
+                    queries=["secret salary plan"],
+                    embeddings=None if embedding is None else [embedding],
                     embedding_model="fake",
                     collection_ids=None if only is None else [UUID(c) for c in only],
                     keywords=keywords,
@@ -137,8 +137,8 @@ async def test_vectors_of_another_model_are_never_compared(finder: Finder, acme:
                 session,
                 tenant_id,
                 user_id,
-                query="",
-                embedding=vector,
+                queries=[""],
+                embeddings=[vector],
                 embedding_model=model,
                 keywords=False,
             )
@@ -153,5 +153,5 @@ async def test_any_text_is_a_safe_question(finder: Finder, acme: Org, query: str
     tenant_id, user_id = finder.tenants[acme.slug], UUID(await acme["member"].id())
     async with tenant_session(finder.sessions, tenant_id=tenant_id, user_id=user_id) as session:
         await search(
-            session, tenant_id, user_id, query=query, embedding=None, embedding_model="fake"
+            session, tenant_id, user_id, queries=[query], embeddings=None, embedding_model="fake"
         )

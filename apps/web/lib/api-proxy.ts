@@ -74,6 +74,8 @@ export async function proxyToApi(
   }
 
   const headers = pick(response.headers, RESPONSE_HEADERS);
-  headers.set("cache-control", "no-store");
+  // no-transform: compressing a live answer would hold its words back.
+  headers.set("cache-control", "no-store, no-transform");
+  headers.set("x-accel-buffering", "no");
   return new Response(response.body, { status: response.status, headers });
 }

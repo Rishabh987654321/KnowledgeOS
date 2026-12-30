@@ -40,3 +40,23 @@ export async function logIn(page: Page, email: string, password = PASSWORD) {
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
 }
+
+export async function createCollection(page: Page, name: string, visibility: "org" | "private" = "org") {
+  await page.getByRole("link", { name: "Knowledge Base" }).click();
+  await page.getByRole("button", { name: "New collection" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Who can see it").selectOption(visibility);
+  await page.getByRole("button", { name: "Create collection" }).click();
+  await expect(page.getByRole("list", { name: "Collections" })).toContainText(name);
+}
+
+export async function join(owner: Page, guest: { page: Page; email: string }, org: string, role: string) {
+  await owner.goto(`/org/${org}/team`);
+  await owner.getByRole("button", { name: "Invite someone" }).click();
+  await owner.getByLabel("Email").fill(guest.email);
+  await owner.getByLabel("Role", { exact: true }).selectOption(role);
+  await owner.getByRole("button", { name: "Create invitation link" }).click();
+  await guest.page.goto(await owner.getByLabel(/Invitation link for/).inputValue());
+  await guest.page.getByRole("button", { name: "Join organization" }).click();
+  await expect(guest.page).toHaveURL(`/org/${org}/team`);
+}

@@ -7,13 +7,16 @@ from knowledgeos_common.logging import configure_logging
 from knowledgeos_common.settings import AppEnv, ConfigError, exit_config_error
 from knowledgeos_common.storage import open_storage
 from knowledgeos_db import create_engine, create_session_factory
+from knowledgeos_rag.providers import open_providers
 
-from app.api.v1 import account, collections, documents, health, jobs, workspace
+from app.api.v1 import account, collections, conversations, documents, health, jobs, workspace
 from app.core.config import ApiSettings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.identity_provider import SupabaseIdentityProvider
 from app.core.middleware import RequestContextMiddleware
 from app.core.tokens import TokenVerifier, fetch_keys_from
+from app.services.answering import Asker
+from app.services.chat import Chat, RunningAnswers
 
 
 def create_app(settings: ApiSettings | None = None) -> FastAPI:
@@ -27,9 +30,13 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with open_storage(settings) as storage:
+        async with open_storage(settings) as storage, open_providers(settings) as providers:
             app.state.storage = storage
+            running = RunningAnswers()
+            asker = Asker(app.state.session_factory, providers, settings)
+            app.state.chat = Chat(asker, running)
             yield
+            await running.stop()  # before the database closes, so that they can be saved
         await http.aclose()
         await engine.dispose()
 
@@ -63,6 +70,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         collections.router,
         documents.router,
         jobs.router,
+        conversations.router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

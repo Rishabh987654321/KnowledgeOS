@@ -2,7 +2,7 @@
 
 Organizations upload documents and ask questions. Answers come with citations you can check, and use only evidence the person asking is allowed to see.
 
-**Status:** phase 5 of 10 (answers). Uploaded PDF, Word, Excel, text and Markdown files are indexed, and `make ask` answers questions about them with citations. The chat screen comes next. See [docs/Phases.md](docs/Phases.md).
+**Status:** phase 6 of 10 (chat). Upload PDF, Word, Excel, text and Markdown files, then ask about them in AI Chat. Answers appear as they are written, with citations that open the passage they came from. See [docs/Phases.md](docs/Phases.md).
 
 ## Run it
 

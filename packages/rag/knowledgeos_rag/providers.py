@@ -7,7 +7,7 @@ from typing import Literal, Self
 
 import httpx
 from knowledgeos_common.settings import AppEnv
-from pydantic import SecretStr, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 
 from knowledgeos_rag.embeddings import (
     EmbeddingProvider,
@@ -26,6 +26,12 @@ class AnswerSettings(EmbeddingSettings):
     llm_fallback_provider: LLMName | None = None
     reranker_provider: Literal["none", "fake", "cloudflare"] = "none"
     groq_api_key: SecretStr | None = None
+
+    @field_validator("llm_fallback_provider", mode="before")
+    @classmethod
+    def none_means_none(cls, value: object) -> object:
+        """An empty variable is ignored, so turning off what .env sets needs a word for it."""
+        return None if value == "none" else value
 
     @model_validator(mode="after")
     def answer_providers_are_usable(self) -> Self:

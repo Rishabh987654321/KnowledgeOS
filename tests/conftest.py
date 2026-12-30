@@ -8,12 +8,26 @@ from pathlib import Path
 
 import httpx
 import pytest
+from documents import handbook_pdf
 from dotenv import dotenv_values
+from knowledgeos_common.scanner import NoScanner
 from knowledgeos_common.storage import S3Storage, open_storage
-from knowledgeos_db import create_engine
+from knowledgeos_db import create_engine, create_session_factory
+from knowledgeos_rag.embeddings import FakeEmbeddings
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from support import Org, client_for, create_org, create_test_app, storage_settings
+from support import (
+    Org,
+    client_for,
+    create_collection,
+    create_org,
+    create_test_app,
+    storage_settings,
+    upload_document,
+)
+from worker.ingest import Tools
+from worker.queue import claim
+from worker.runner import run_job
 
 ROOT = Path(__file__).resolve().parent.parent
 TEST_DATABASE = "knowledgeos_test"
@@ -112,3 +126,17 @@ async def acme(api: httpx.AsyncClient) -> Org:
 @pytest.fixture
 async def globex(api: httpx.AsyncClient) -> Org:
     return await create_org(api, "globex")
+
+
+@pytest.fixture
+async def handbook(acme: Org, worker_engine: AsyncEngine, storage: S3Storage) -> str:
+    """Indexed, in a private collection that only acme's member may read. Returns its ID."""
+    collection = await create_collection(acme, visibility="private")
+    await upload_document(
+        acme, acme["member"], collection, filename="handbook.pdf", content=handbook_pdf()
+    )
+    sessions = create_session_factory(worker_engine)
+    job = await claim(sessions)
+    assert job
+    await run_job(Tools(sessions, storage, FakeEmbeddings(), NoScanner()), job)
+    return collection

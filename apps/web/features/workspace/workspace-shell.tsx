@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronsUpDown, FileText, Library, LogOut, Menu, Plus, Settings, Users } from "lucide-react";
+import { Check, ChevronsUpDown, FileText, Library, LogOut, Menu, MessageSquare, Plus, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -21,8 +21,9 @@ import type { Schemas, Workspace } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { useWorkspace, WorkspaceContext } from "./context";
 
-// Dashboard, AI Chat and Usage join this list as they are built.
+// Dashboard and Usage join this list as they are built.
 const NAVIGATION = [
+  { path: "chat", label: "AI Chat", icon: MessageSquare, adminOnly: false },
   { path: "knowledge", label: "Knowledge Base", icon: Library, adminOnly: false },
   { path: "documents", label: "Documents", icon: FileText, adminOnly: false },
   { path: "team", label: "Team", icon: Users, adminOnly: false },
@@ -119,10 +120,12 @@ export function WorkspaceShell({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Chat fills the window and scrolls inside, so that the question box stays in view.
+  const fullHeight = usePathname().startsWith(`/org/${workspace.slug}/chat`);
   const isAdmin = workspace.role === "owner" || workspace.role === "admin";
   return (
     <WorkspaceContext value={{ workspace, me, isAdmin }}>
-      <div className="min-h-dvh md:pl-64">
+      <div className={cn("flex flex-col md:pl-64", fullHeight ? "h-dvh" : "min-h-dvh")}>
         <aside className="fixed inset-y-0 left-0 hidden w-64 border-r md:block">
           <Sidebar />
         </aside>
@@ -140,7 +143,11 @@ export function WorkspaceShell({
           </Sheet>
           <span className="truncate font-medium">{workspace.name}</span>
         </header>
-        <main className="mx-auto max-w-4xl space-y-8 px-4 py-8">
+        <main
+          className={
+            fullHeight ? "min-h-0 flex-1" : "mx-auto w-full max-w-4xl space-y-8 px-4 py-8"
+          }
+        >
           <Providers>{children}</Providers>
         </main>
       </div>

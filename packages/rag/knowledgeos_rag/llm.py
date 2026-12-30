@@ -1,5 +1,6 @@
 """Models that write answers, streamed piece by piece. Groq, Cloudflare, or a fake one in tests."""
 
+import asyncio
 import json
 import logging
 import math
@@ -199,6 +200,16 @@ class FakeLLM:
     model = "fake"
 
     async def stream(self, prompt: Prompt) -> AsyncGenerator[str | Finish]:
+        # Lets browser tests see every way an answer can go.
+        if "act busy" in prompt.question:
+            raise LLMBusyError(90)
+        if "write slowly" in prompt.question:
+            for number in range(1, 201):
+                yield f"Sentence number {number} [S1]. "
+                await asyncio.sleep(0.05)
+        if "break midway" in prompt.question:
+            yield "This is the first half [S1]. "
+            raise LLMError("asked to break")
         wanted = _words(prompt.question)
         best, answer = 1, NO_ANSWER
         for label, body in re.findall(

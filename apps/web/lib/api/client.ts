@@ -11,6 +11,8 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly requestId?: string,
+    /** Seconds until it is worth trying again. */
+    readonly retryAfter?: number,
   ) {
     super(message);
   }
@@ -26,6 +28,7 @@ export async function readResponse<T>(response: Response): Promise<T> {
       error?.code ?? "unknown",
       error?.message ?? "Something went wrong. Try again",
       error?.request_id,
+      Number(response.headers.get("retry-after")) || undefined,
     );
   }
   return body as T;

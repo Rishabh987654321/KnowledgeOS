@@ -21,8 +21,12 @@ function testDatabase(name: string): string {
 const fakes = {
   EMBEDDING_PROVIDER: "fake",
   LLM_PROVIDER: "fake",
-  LLM_FALLBACK_PROVIDER: "",
+  LLM_FALLBACK_PROVIDER: "none", // an empty value would be ignored in favour of .env
   RERANKER_PROVIDER: "fake",
+  // If one were chosen by mistake, it would refuse these.
+  GROQ_API_KEY: "not-a-key",
+  CLOUDFLARE_ACCOUNT_ID: "not-an-account",
+  CLOUDFLARE_API_TOKEN: "not-a-token",
 };
 
 const server = { reuseExistingServer: false, timeout: 120_000 };
@@ -55,6 +59,7 @@ export default defineConfig({
         AUTH_JWKS_URL: `${AUTH}/auth/v1/.well-known/jwks.json`,
         SUPABASE_PUBLISHABLE_KEY: "e2e",
         S3_BUCKET: "knowledgeos-test",
+        MAX_CHATS_GLOBAL_DAY: "100000", // counts every run of the day
         ...fakes,
       },
     },
