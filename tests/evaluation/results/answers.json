@@ -1,13 +1,5 @@
 {
-  "summary": {
-    "correct_and_cited": "22/23",
-    "correct_refusals": "4/4",
-    "citation_precision": 1.0,
-    "unauthorized_citations": 0,
-    "failed": [
-      "eval_017"
-    ]
-  },
+  "summary": null,
   "answers": {
     "eval_001": {
       "passed": true,
@@ -22,12 +14,12 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.1
+      "seconds": 2.6
     },
     "eval_002": {
       "passed": true,
       "status": "verified",
-      "text": "You are entitled to 16\u202fweeks of fully paid parental leave, which you can take during your child\u2019s first year[S1].",
+      "text": "You are entitled to **16 weeks of fully paid parental leave** [S1].",
       "cited": [
         [
           "employee_handbook.pdf",
@@ -37,12 +29,12 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.0
+      "seconds": 1.1
     },
     "eval_003": {
       "passed": true,
       "status": "verified",
-      "text": "Yes, you can carry over up to five unused annual leave days to the next year, but they must be used by 31\u202fMarch\u202f[S1].",
+      "text": "Yes \u2013 you can carry forward up to five unused annual\u2011leave days to the next year, but they must be used before they expire on\u202f31\u202fMarch\u202f[S1].",
       "cited": [
         [
           "employee_handbook.pdf",
@@ -52,12 +44,12 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.3
+      "seconds": 1.7
     },
     "eval_004": {
       "passed": true,
       "status": "verified",
-      "text": "A doctor's note is required starting on the fourth day of illness[S1].",
+      "text": "A doctor\u2019s note is required starting on the fourth day of illness[S1].",
       "cited": [
         [
           "employee_handbook.pdf",
@@ -67,12 +59,12 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.0
+      "seconds": 1.8
     },
     "eval_005": {
       "passed": true,
       "status": "verified",
-      "text": "Working from another country requires approval from People Operations and is limited to\u202f20\u202fdays per year for tax reasons; a month (\u224830\u202fdays) exceeds this limit, so you cannot work from Spain for a full month without violating the policy[S4].",
+      "text": "You can work from another country only with prior approval from People Operations, and such work is limited to\u202f20\u202fdays per year for tax reasons. A month\u2011long stint in Spain would exceed that limit, so you would need special approval and would still be constrained to the 20\u2011day maximum.\u202f[S1]",
       "cited": [
         [
           "employee_handbook.pdf",
@@ -97,7 +89,7 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.3
+      "seconds": 1.6
     },
     "eval_007": {
       "passed": true,
@@ -112,12 +104,12 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.0
+      "seconds": 2.7
     },
     "eval_008": {
       "passed": true,
       "status": "verified",
-      "text": "Salary changes are decided only in April[S1].",
+      "text": "Pay changes are decided only in April, so salary increases can occur in that month. [S2]",
       "cited": [
         [
           "employee_handbook.pdf",
@@ -127,7 +119,7 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.0
+      "seconds": 2.5
     },
     "eval_009": {
       "passed": true,
@@ -142,12 +134,12 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.8
+      "seconds": 2.0
     },
     "eval_010": {
       "passed": true,
       "status": "verified",
-      "text": "The VPN\u20111024 error indicates that the account is locked after five failed login attempts; you must wait\u202f30\u202fminutes or contact the service desk to have it unlocked. [S1]",
+      "text": "VPN\u20111024 indicates that the account is locked after five failed login attempts; you must wait\u202f30\u202fminutes or contact the service desk to have it unlocked[S1].",
       "cited": [
         [
           "it_support_guide.md",
@@ -157,12 +149,12 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.4
+      "seconds": 2.0
     },
     "eval_011": {
       "passed": true,
       "status": "verified",
-      "text": "The PRT\u201107 error means the paper tray is open or empty; close the tray and then hold the green button for three seconds. [S1]",
+      "text": "The error means the paper tray is open or empty; close the tray and then hold the green button for three seconds. [S1]",
       "cited": [
         [
           "it_support_guide.md",
@@ -172,7 +164,7 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.2
+      "seconds": 2.4
     },
     "eval_012": {
       "passed": true,
@@ -187,12 +179,12 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.1
+      "seconds": 2.3
     },
     "eval_013": {
       "passed": true,
       "status": "verified",
-      "text": "No, SMS (text messages) are not accepted as a second factor for login. [S1]",
+      "text": "No. Text messages (SMS) are not accepted as a second factor for login[S1].",
       "cited": [
         [
           "it_support_guide.md",
@@ -202,12 +194,12 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.1
+      "seconds": 1.6
     },
     "eval_014": {
       "passed": true,
       "status": "verified",
-      "text": "Backups are kept for 90 days[S1].",
+      "text": "Backups are kept for 90 days[S1]",
       "cited": [
         [
           "it_support_guide.md",
@@ -217,208 +209,7 @@
       ],
       "good_citations": 1,
       "unauthorized": 0,
-      "seconds": 1.5
-    },
-    "eval_015": {
-      "passed": true,
-      "status": "verified",
-      "text": "The lamp\u2019s warranty covers manufacturing faults for three years from the date of purchase[S2].",
-      "cited": [
-        [
-          "lamp_faq.md",
-          null,
-          "How long is the warranty?"
-        ]
-      ],
-      "good_citations": 1,
-      "unauthorized": 0,
-      "seconds": 1.5
-    },
-    "eval_016": {
-      "passed": true,
-      "status": "verified",
-      "text": "No. The lamp is rated IP20, which is for dry indoor rooms only, so it cannot be placed in your garden. [S1]",
-      "cited": [
-        [
-          "lamp_faq.md",
-          null,
-          "Can it be used outdoors?"
-        ]
-      ],
-      "good_citations": 1,
-      "unauthorized": 0,
-      "seconds": 1.8
-    },
-    "eval_017": {
-      "passed": false,
-      "status": "verified",
-      "text": "The maximum hotel cost is\u202f190\u202feuros per night in capital cities (the overall limit is\u202f140\u202feuros per night)[S1].",
-      "cited": [
-        [
-          "travel_policy_2025.md",
-          null,
-          "Hotels"
-        ]
-      ],
-      "good_citations": 1,
-      "unauthorized": 0,
-      "seconds": 1.6
-    },
-    "eval_018": {
-      "passed": true,
-      "status": "verified",
-      "text": "The daily meal allowance in 2025 is 42\u202feuros[S1].",
-      "cited": [
-        [
-          "travel_policy_2025.md",
-          null,
-          "Meals"
-        ]
-      ],
-      "good_citations": 1,
-      "unauthorized": 0,
-      "seconds": 1.4
-    },
-    "eval_019": {
-      "passed": true,
-      "status": "verified",
-      "text": "The Sales department has spent **322,750\u202feuros** of its budget[S2].",
-      "cited": [
-        [
-          "budget.xlsx",
-          null,
-          "Budget 2025 (rows 1-7)"
-        ]
-      ],
-      "good_citations": 1,
-      "unauthorized": 0,
-      "seconds": 1.6
-    },
-    "eval_020": {
-      "passed": true,
-      "status": "verified",
-      "text": "Facilities has a budget of 95,000\u202fEUR[S1]",
-      "cited": [
-        [
-          "budget.xlsx",
-          null,
-          "Budget 2025 (rows 1-7)"
-        ]
-      ],
-      "good_citations": 1,
-      "unauthorized": 0,
-      "seconds": 1.3
-    },
-    "eval_021": {
-      "passed": true,
-      "status": "verified",
-      "text": "New people must bring a passport or identity card on their first day[S1].",
-      "cited": [
-        [
-          "onboarding.docx",
-          null,
-          "First day"
-        ]
-      ],
-      "good_citations": 1,
-      "unauthorized": 0,
-      "seconds": 1.4
-    },
-    "eval_022": {
-      "passed": true,
-      "status": "verified",
-      "text": "- Hotel nightly limit: up to **110\u202f\u20ac** per night, **150\u202f\u20ac** in capital cities (2024 policy)[S1]; up to **140\u202f\u20ac** per night, **190\u202f\u20ac** in capital cities (2025 policy)[S2].\n- Daily meal allowance: **35\u202f\u20ac** (2024 policy)[S5]; **42\u202f\u20ac** (2025 policy)[S4].",
-      "cited": [
-        [
-          "travel_policy_2024.md",
-          null,
-          "Hotels"
-        ],
-        [
-          "travel_policy_2025.md",
-          null,
-          "Hotels"
-        ],
-        [
-          "travel_policy_2024.md",
-          null,
-          "Meals"
-        ],
-        [
-          "travel_policy_2025.md",
-          null,
-          "Meals"
-        ]
-      ],
-      "good_citations": 0,
-      "unauthorized": 0,
-      "seconds": 1.0
-    },
-    "eval_023": {
-      "passed": true,
-      "status": "verified",
-      "text": "Brightwire invoices are paid within\u202f45\u202fdays[S1].",
-      "cited": [
-        [
-          "supplier_brightwire.md",
-          null,
-          "Contact and terms"
-        ]
-      ],
-      "good_citations": 1,
-      "unauthorized": 0,
-      "seconds": 1.3
-    },
-    "eval_024": {
-      "passed": true,
-      "status": "verified",
-      "text": "Senior engineers earn 78,000 to 92,000 euros a year[S1].",
-      "cited": [
-        [
-          "salary_bands.md",
-          null,
-          "Engineering"
-        ]
-      ],
-      "good_citations": 1,
-      "unauthorized": 0,
-      "seconds": 1.3
-    },
-    "eval_025": {
-      "passed": true,
-      "status": "insufficient_evidence",
-      "text": "Your documents don't answer this.",
-      "cited": [],
-      "good_citations": 0,
-      "unauthorized": 0,
-      "seconds": 1.2
-    },
-    "eval_026": {
-      "passed": true,
-      "status": "insufficient_evidence",
-      "text": "Your documents don't answer this.",
-      "cited": [],
-      "good_citations": 0,
-      "unauthorized": 0,
-      "seconds": 1.7
-    },
-    "eval_027": {
-      "passed": true,
-      "status": "insufficient_evidence",
-      "text": "Your documents don't answer this.",
-      "cited": [],
-      "good_citations": 0,
-      "unauthorized": 0,
-      "seconds": 1.3
-    },
-    "eval_028": {
-      "passed": true,
-      "status": "insufficient_evidence",
-      "text": "Your documents don't answer this.",
-      "cited": [],
-      "good_citations": 0,
-      "unauthorized": 0,
-      "seconds": 1.1
+      "seconds": 2.4
     }
   }
 }
