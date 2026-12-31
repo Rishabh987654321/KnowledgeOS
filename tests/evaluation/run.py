@@ -48,6 +48,7 @@ from sqlalchemy import make_url, text  # noqa: E402
 from support import (  # noqa: E402
     ROOT,
     Org,
+    Person,
     api_settings,
     client_for,
     create_collection,
@@ -80,6 +81,8 @@ class World:
 
     async def user(self, case: dict[str, Any]) -> CurrentUser:
         person = self.orgs[case["tenant"]][case["user"]]
+        # A sign-in lasts an hour and a patient run about a day, so sign in again each time.
+        person = Person(person.client, person.email)
         return CurrentUser(UUID(await person.id()), person.email, access_token="")
 
 
