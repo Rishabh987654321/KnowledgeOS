@@ -54,6 +54,20 @@ class MeOut(BaseModel):
     memberships: list[WorkspaceOut]
 
 
+class DeletionPlan(BaseModel):
+    """What deleting the account does to each of the person's organizations."""
+
+    deleted: list[WorkspaceOut] = Field(description="Nobody else is in it, so it goes too.")
+    left: list[WorkspaceOut] = Field(description="Stays, with the documents uploaded to it.")
+    transfer_first: list[WorkspaceOut] = Field(
+        description="It has other people and no other owner. Nothing is deleted until it does."
+    )
+
+
+class AccountDeleted(BaseModel):
+    login_deleted: bool = Field(description="False if only the data here could be deleted.")
+
+
 class SlugAvailability(BaseModel):
     slug: str
     status: Literal["free", "taken", "reserved"]

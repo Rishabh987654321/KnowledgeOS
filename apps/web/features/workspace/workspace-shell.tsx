@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartNoAxesColumn, Check, CircleQuestionMark, ChevronsUpDown, FileText, LayoutDashboard, Library, LogOut, Menu, MessageSquare, Plus, Settings, Users } from "lucide-react";
+import { ChartNoAxesColumn, Check, CircleQuestionMark, CircleUserRound, ChevronsUpDown, FileText, LayoutDashboard, Library, LogOut, Menu, MessageSquare, Plus, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -21,6 +21,7 @@ import { logOut } from "@/features/auth/actions";
 import type { Schemas, Workspace } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { useWorkspace, WorkspaceContext } from "./context";
+import { QuickSearch } from "./quick-search";
 import { workspacePath } from "@/lib/workspace-address";
 
 const NAVIGATION = [
@@ -69,15 +70,26 @@ function OrganizationSwitcher() {
   );
 }
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+function Sidebar({ onNavigate, shortcut }: { onNavigate?: () => void; shortcut?: boolean }) {
   const { workspace, me, isAdmin } = useWorkspace();
   const pathname = usePathname();
+  const pages = NAVIGATION.filter((item) => isAdmin || !item.adminOnly);
   return (
     <div className="flex h-full flex-col gap-4 p-3">
       <OrganizationSwitcher />
+      <QuickSearch
+        slug={workspace.slug}
+        places={pages}
+        shortcut={shortcut}
+        onNavigate={onNavigate}
+        className={cn(
+          row,
+          "-my-1 text-text-muted outline-none transition-colors hover:bg-surface-active focus-visible:ring-3 focus-visible:ring-ring/50",
+        )}
+      />
       <nav aria-label="Main">
         <ul className="space-y-1">
-          {NAVIGATION.filter((item) => isAdmin || !item.adminOnly).map((item) => {
+          {pages.map((item) => {
             const href = workspacePath(workspace.slug, item.path);
             const active = item.path ? pathname.startsWith(href) : pathname === href;
             return (
@@ -103,6 +115,13 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <p className="truncate px-3 text-xs text-text-muted" title={me.email}>
           {me.email}
         </p>
+        <Link
+          href="/account"
+          onClick={onNavigate}
+          className={cn(row, "text-text-muted transition-colors hover:bg-surface-active")}
+        >
+          <CircleUserRound {...icon} /> Account
+        </Link>
         <Link
           href="/guide"
           onClick={onNavigate}
@@ -136,9 +155,10 @@ export function WorkspaceShell({
   const isAdmin = workspace.role === "owner" || workspace.role === "admin";
   return (
     <WorkspaceContext value={{ workspace, me, isAdmin }}>
+      <Providers>
       <div className={cn("flex flex-col md:pl-64", fullHeight ? "h-dvh" : "min-h-dvh")}>
         <aside className="fixed inset-y-0 left-0 hidden w-64 border-r md:block">
-          <Sidebar />
+          <Sidebar shortcut />
         </aside>
         <header className="flex items-center gap-2 border-b p-2 md:hidden">
           <Sheet open={open} onOpenChange={setOpen}>
@@ -159,9 +179,10 @@ export function WorkspaceShell({
             fullHeight ? "min-h-0 flex-1" : "page mx-auto w-full max-w-4xl space-y-8 px-4 py-8"
           }
         >
-          <Providers>{children}</Providers>
+          {children}
         </main>
       </div>
+      </Providers>
     </WorkspaceContext>
   );
 }

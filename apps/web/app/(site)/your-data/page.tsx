@@ -17,6 +17,7 @@ const TOPICS: Topic[] = [
         <li>Your email address, your organizations and your role in each.</li>
         <li>The files you upload, all their versions, and the text read from them.</li>
         <li>Your questions, the answers and their sources.</li>
+        <li>Whether you rated an answer as helpful. Admins see how many ratings there are, not which.</li>
         <li>Your name, email address and message, if you use the contact form.</li>
         <li>How many questions and how much text the AI models handled each day.</li>
         <li>
@@ -82,8 +83,9 @@ const TOPICS: Topic[] = [
           </li>
           <li>A backup made before the deletion keeps the document until that backup is deleted.</li>
           <li>
-            There is no button yet to delete an account or a whole organization.{" "}
-            <Link href="/contact">Write to us</Link> instead.
+            You can delete your account on your <Link href="/account">account page</Link>. Your chats
+            and email address are removed. Documents you uploaded stay with the organization, unless
+            you are the only person in it: then the organization and its documents are deleted too.
           </li>
         </ul>
       </>

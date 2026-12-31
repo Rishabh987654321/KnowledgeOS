@@ -41,3 +41,18 @@ export function pageText(start?: number | null, end?: number | null): string {
   if (!start) return "";
   return !end || end === start ? `page ${start}` : `pages ${start}–${end}`;
 }
+
+/** An answer to paste elsewhere: plain source numbers, and the list of what they stand for. */
+export function copyText(
+  text: string,
+  citations: { source_id: string; document_title?: string | null; page_start?: number | null; page_end?: number | null }[],
+): string {
+  const numbers = numberSources(text);
+  const sources = [...numbers].map(([label, number]) => {
+    const source = citations.find((citation) => citation.source_id === label);
+    const name = source?.document_title ?? "a document you can no longer open";
+    return `[${number}] ${[name, pageText(source?.page_start, source?.page_end)].filter(Boolean).join(", ")}`;
+  });
+  const body = text.replace(LABEL, (_, label: string) => `[${numbers.get(label)}]`);
+  return sources.length ? `${body}\n\nSources:\n${sources.join("\n")}` : body;
+}

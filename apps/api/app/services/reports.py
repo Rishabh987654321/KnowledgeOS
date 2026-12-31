@@ -4,11 +4,13 @@ from uuid import UUID
 from app.core.config import ApiSettings
 from app.core.dependencies import Workspace
 from app.core.pagination import Page, PageRequest, to_page
-from app.repositories import documents, reports
+from app.repositories import conversations, documents, reports
 from app.schemas.reports import (
+    AnswersRated,
     AuditLogOut,
     DashboardOut,
     DocumentCounts,
+    FirstSteps,
     UsageDay,
     UsageLimit,
     UsageOut,
@@ -21,7 +23,14 @@ async def dashboard(workspace: Workspace) -> DashboardOut:
     counts = await documents.count_by_status(
         workspace.session, workspace.tenant_id, workspace.user.id
     )
-    return DashboardOut(documents=DocumentCounts(**counts))
+    session, tenant_id, user_id = workspace.session, workspace.tenant_id, workspace.user.id
+    steps = FirstSteps(
+        collection=await reports.has_collection(session, tenant_id, user_id),
+        document=bool(counts),
+        question=await conversations.has_asked(session, tenant_id, user_id),
+        teammate=await reports.has_teammate(session, tenant_id, user_id),
+    )
+    return DashboardOut(documents=DocumentCounts(**counts), first_steps=steps)
 
 
 async def usage(workspace: Workspace, limits: ApiSettings) -> UsageOut:
@@ -50,6 +59,7 @@ async def usage(workspace: Workspace, limits: ApiSettings) -> UsageOut:
         ),
         questions_per_person=limits.max_chats_per_user_day,
         stored_bytes=await reports.stored_bytes(session, tenant_id),
+        answers_rated=AnswersRated(**await reports.ratings(session, tenant_id, first)),
     )
 
 

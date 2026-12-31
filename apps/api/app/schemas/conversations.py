@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, StringConstraints
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+Rating = Literal["helpful", "not_helpful"]
 CitationStatus = Literal["verified", "unverified", "insufficient_evidence"]
 
 
@@ -46,6 +47,21 @@ class MessageOut(BaseModel):
     reply_to: UUID | None
     created_at: datetime
     citations: list[CitationOut]
+    feedback: Rating | None = None
+
+
+class Feedback(BaseModel):
+    value: Rating | None = Field(description="Null takes the rating back.")
+
+
+class QuestionsLeft(BaseModel):
+    left: int = Field(description="For you, now. Never more than your organization has left.")
+    limit: int = Field(description="Per person and day.")
+    resets_at: datetime
+
+
+class Suggestion(BaseModel):
+    question: str
 
 
 class Question(BaseModel):

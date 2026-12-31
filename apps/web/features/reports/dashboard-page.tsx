@@ -13,6 +13,7 @@ import { useWorkspace } from "@/features/workspace/context";
 import { cn } from "@/lib/utils";
 import { workspacePath } from "@/lib/workspace-address";
 import { inProgress, useDashboard, useUsage } from "./api";
+import { FirstSteps, useFirstSteps } from "./first-steps";
 import { Meter } from "./meter";
 
 const FAILURES_SHOWN = 5;
@@ -113,6 +114,7 @@ export function DashboardPage() {
   const waiting = counts ? inProgress(counts) : 0;
   const empty = counts && waiting + counts.ready + counts.failed === 0;
   const documents = workspacePath(slug, "documents");
+  const { steps, hide } = useFirstSteps(dashboard.data?.first_steps);
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -123,6 +125,9 @@ export function DashboardPage() {
           </Link>
         )}
       </div>
+      {steps && dashboard.data && (
+        <FirstSteps steps={steps} done={dashboard.data.first_steps} onHide={hide} />
+      )}
       {dashboard.isError ? (
         <LoadError error={dashboard.error} retry={dashboard.refetch} />
       ) : !counts ? (
@@ -131,7 +136,7 @@ export function DashboardPage() {
           <Skeleton className="h-20 rounded-xl" />
           <Skeleton className="h-20 rounded-xl" />
         </div>
-      ) : empty ? (
+      ) : empty && steps ? null : empty ? (
         <div className="rounded-xl border bg-surface p-8 text-center">
           <p className="font-medium">No documents yet</p>
           <p className="mt-1 text-text-muted">

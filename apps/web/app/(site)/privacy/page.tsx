@@ -42,7 +42,7 @@ const TOPICS: Topic[] = [
         </li>
         <li>
           <strong>Chats:</strong> your questions, the answers and their sources. Kept so that you can
-          read them again.
+          read them again. If you rate an answer, the rating is kept with it.
         </li>
         <li>
           <strong>Activity:</strong> who changed people, access or documents, and how much each person
@@ -86,7 +86,12 @@ const TOPICS: Topic[] = [
           Facts from a deleted document can remain in answers already written, and in backups until
           those are deleted.
         </li>
-        <li>Your account and the activity log: until you ask for your account to be deleted.</li>
+        <li>
+          Your account: until you delete it on your <Link href="/account">account page</Link>. That
+          removes your email address, password and chats. Documents and activity records stay with your
+          organization, without your name. If you are the only person in an organization, it is deleted
+          with its documents.
+        </li>
         <li>Contact messages: until your question is settled, or until you ask for their deletion.</li>
       </ul>
     ),
@@ -98,8 +103,8 @@ const TOPICS: Topic[] = [
       <>
         <p>
           You can ask for a copy of the data about you, for a correction, or for its deletion. Write to{" "}
-          {email} from the email address of your account. There is no button for this yet, so it is
-          done by hand.
+          {email} from the email address of your account. Deleting your
+          account is also possible on your <Link href="/account">account page</Link>.
         </p>
         <p>
           Depending on where you live, the law may give you more rights, such as objecting to a use or

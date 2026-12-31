@@ -1,10 +1,11 @@
 """Search. The access rules are inside the SQL, so a forbidden chunk is never read at all."""
 
 from collections.abc import Sequence
+from typing import Any
 from uuid import UUID
 
 from knowledgeos_rag.retrieval import Candidate, fuse
-from sqlalchemy import text
+from sqlalchemy import Row, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Equal results are ordered by title and position: IDs are random, so the same documents uploaded
@@ -60,6 +61,34 @@ JOIN parent_sections p ON p.tenant_id = ch.tenant_id AND p.version_id = ch.versi
 WHERE ch.tenant_id = :tenant_id AND ch.id = ANY(CAST(:chunk_ids AS uuid[]))
 """
 )
+
+
+# The first headings of the newest documents.
+HEADINGS = text(
+    ALLOWED
+    + """
+, newest AS (
+  SELECT a.version_id, a.title, d.created_at FROM allowed a
+  JOIN documents d ON d.tenant_id = :tenant_id AND d.id = a.document_id
+  ORDER BY d.created_at DESC, d.id LIMIT 8
+)
+SELECT n.title, p.section_path[array_upper(p.section_path, 1)] AS heading
+FROM newest n JOIN parent_sections p ON p.version_id = n.version_id
+WHERE p.tenant_id = :tenant_id AND p.section_index < 20 AND cardinality(p.section_path) > 0
+ORDER BY n.created_at DESC, n.title, p.section_index
+"""
+)
+
+
+async def headings(
+    session: AsyncSession, tenant_id: UUID, user_id: UUID, collection_id: UUID | None
+) -> Sequence[Row[Any]]:
+    who = {
+        "tenant_id": tenant_id,
+        "user_id": user_id,
+        "collection_ids": [collection_id] if collection_id else None,
+    }
+    return (await session.execute(HEADINGS, who)).all()
 
 
 async def search(

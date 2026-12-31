@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import StreamingResponse
 
 from app.core.dependencies import Membership, Settings, User
@@ -9,6 +9,7 @@ from app.core.pagination import Page, Paging
 from app.schemas.conversations import (
     ConversationOut,
     ConversationUpdate,
+    Feedback,
     MessageOut,
     Question,
     SourceOut,
@@ -25,8 +26,12 @@ def chat_tools(request: Request) -> Chat:
 
 
 @router.get("")
-async def list_conversations(workspace: Membership, page: Paging) -> Page[ConversationOut]:
-    return await conversations.list_mine(workspace, page)
+async def list_conversations(
+    workspace: Membership,
+    page: Paging,
+    q: Annotated[str | None, Query(max_length=100, description="Searches names and text.")] = None,
+) -> Page[ConversationOut]:
+    return await conversations.list_mine(workspace, page, q)
 
 
 @router.post("", status_code=201)
@@ -66,6 +71,13 @@ async def get_source(
     source_id: Annotated[str, Path(pattern=r"^S\d{1,3}$")],
 ) -> SourceOut:
     return await conversations.source(workspace, conversation_id, message_id, source_id)
+
+
+@router.put("/{conversation_id}/messages/{message_id}/feedback", status_code=204)
+async def rate_answer(
+    workspace: Membership, conversation_id: UUID, message_id: UUID, body: Feedback
+) -> None:
+    await conversations.rate(workspace, conversation_id, message_id, body.value)
 
 
 # Opens its own short transactions: none may stay open while a model works.

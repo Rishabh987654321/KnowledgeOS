@@ -5,7 +5,7 @@ import pytest
 from knowledgeos_db import create_session_factory, tenant_session
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from support import Org, Person, token, unique_email
+from support import Org, Person, subject, token, unique_email
 
 
 async def test_create_and_list_organizations(api: httpx.AsyncClient) -> None:
@@ -40,7 +40,7 @@ async def test_taken_and_reserved_slugs_are_refused(
 async def test_changed_email_updates_the_same_user(api: httpx.AsyncClient) -> None:
     before = Person(api, "old@people.test")
     user_id = await before.id()
-    renamed = token("new@people.test", sub="subject-old@people.test")
+    renamed = token("new@people.test", sub=subject("old@people.test"))
     response = await api.get("/auth/me", headers={"Authorization": f"Bearer {renamed}"})
     assert response.json()["id"] == user_id
     assert response.json()["email"] == "new@people.test"

@@ -92,6 +92,10 @@ const TOPICS: Topic[] = [
           <li>Start a new chat for a new subject.</li>
         </ul>
         <p>
+          With <strong>Ctrl K</strong>, or <strong>⌘K</strong> on a Mac, you can jump to any page,
+          document or chat. The box above your chats searches what was said in them.
+        </p>
+        <p>
           You can stop an answer while it is being written. Each person can ask{" "}
           {LIMITS.questionsPerPerson} questions a day in an organization, and everyone in it together{" "}
           {LIMITS.questionsPerOrganization}.

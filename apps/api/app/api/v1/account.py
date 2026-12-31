@@ -5,6 +5,8 @@ from fastapi import APIRouter, Path, Request
 from app.core.dependencies import Sessions, Settings, User
 from app.core.pagination import Page, Paging
 from app.schemas.identity import (
+    AccountDeleted,
+    DeletionPlan,
     InvitationAccept,
     MeOut,
     OrganizationCreate,
@@ -13,7 +15,7 @@ from app.schemas.identity import (
     SlugAvailability,
     WorkspaceOut,
 )
-from app.services import invitations, organizations
+from app.services import accounts, invitations, organizations
 
 router = APIRouter(tags=["account"])
 
@@ -21,6 +23,16 @@ router = APIRouter(tags=["account"])
 @router.get("/auth/me")
 async def me(sessions: Sessions, user: User) -> MeOut:
     return await organizations.me(sessions, user)
+
+
+@router.get("/auth/me/deletion")
+async def preview_deletion(sessions: Sessions, user: User) -> DeletionPlan:
+    return await accounts.preview(sessions, user)
+
+
+@router.delete("/auth/me")
+async def delete_account(request: Request, sessions: Sessions, user: User) -> AccountDeleted:
+    return await accounts.delete(sessions, request.app.state.identity_provider, user)
 
 
 @router.get("/orgs")

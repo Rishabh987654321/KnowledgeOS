@@ -27,6 +27,8 @@ export function describe({ action, target_name, target_type, details }: AuditEnt
       return `Changed the role of ${target_name ?? "someone who has left"} from ${details.from} to ${details.to}`;
     case "member.removed":
       return `Removed ${target_name ?? "someone"} (${details.role})`;
+    case "member.left":
+      return `Deleted their account and left (${details.role})`;
     case "invitation.created":
       return `Invited someone as ${details.role}`;
     case "invitation.revoked":

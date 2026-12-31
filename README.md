@@ -15,6 +15,8 @@ make setup    # once: installs everything and creates .env with random local pas
 make dev      # starts the database, file storage, API, worker and web app
 ```
 
+So that people can delete their login, run `scripts/supabase_delete_account.sql` once in Supabase (SQL Editor).
+
 - Web: http://localhost:3000
 - API docs: http://localhost:8000/api/v1/docs
 

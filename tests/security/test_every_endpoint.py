@@ -74,6 +74,8 @@ RULES = {
     ("GET", "/audit-logs"): Rule("admin"),
     ("GET", "/jobs/{job_id}"): Rule(private=True),
     ("POST", "/jobs/{job_id}/retry"): Rule(private=True),
+    ("GET", "/questions-left"): Rule(),
+    ("GET", "/suggested-questions"): Rule(),
     ("GET", "/conversations"): Rule(),
     ("POST", "/conversations"): Rule(),
     ("GET", "/conversations/{conversation_id}"): Rule(private=True),
@@ -83,6 +85,9 @@ RULES = {
     ("GET", "/conversations/{conversation_id}/messages/{message_id}/sources/{source_id}"): Rule(
         private=True
     ),
+    ("PUT", "/conversations/{conversation_id}/messages/{message_id}/feedback"): Rule(
+        private=True, body={"value": "helpful"}
+    ),
     ("POST", "/conversations/{conversation_id}/messages/stream"): Rule(
         private=True, body={"client_message_id": str(uuid4()), "message": "What is secret?"}
     ),
@@ -90,6 +95,8 @@ RULES = {
 # Not inside an organization: they only ever act for the person whose token it is.
 PERSONAL = {
     ("GET", "/auth/me"),
+    ("DELETE", "/auth/me"),
+    ("GET", "/auth/me/deletion"),
     ("GET", "/orgs"),
     ("POST", "/orgs"),
     ("GET", "/slugs/{slug}/availability"),

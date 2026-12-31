@@ -15,10 +15,20 @@ class DocumentCounts(BaseModel):
     failed: int = 0
 
 
+class FirstSteps(BaseModel):
+    """What this person can see to be done already."""
+
+    collection: bool
+    document: bool
+    question: bool = Field(description="Asked by this person.")
+    teammate: bool = Field(description="Someone else is in the organization, or was invited.")
+
+
 class DashboardOut(BaseModel):
     """Counts only what you may read, so two people can see different numbers."""
 
     documents: DocumentCounts
+    first_steps: FirstSteps
 
 
 class UsageDay(BaseModel):
@@ -33,6 +43,11 @@ class UsageLimit(BaseModel):
     limit: int
 
 
+class AnswersRated(BaseModel):
+    helpful: int
+    not_helpful: int
+
+
 class UsageOut(BaseModel):
     """Days start at 00:00 UTC. Every day is listed, also those without any use."""
 
@@ -41,6 +56,7 @@ class UsageOut(BaseModel):
     documents: UsageLimit
     questions_per_person: int
     stored_bytes: int
+    answers_rated: AnswersRated
 
 
 class AuditLogOut(BaseModel):

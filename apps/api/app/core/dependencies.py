@@ -67,7 +67,11 @@ async def current_user(
     except InvalidTokenError as exc:
         raise unauthenticated from exc
     async with tenant_session(sessions) as session:
-        user_id = await users.find_or_create(session, identity.subject, identity.email)
+        user_id = await users.find_or_create(
+            session, identity.subject, identity.email, identity.issued_at
+        )
+    if user_id is None:  # a login from before this account was deleted
+        raise unauthenticated
     return CurrentUser(id=user_id, email=identity.email, access_token=credentials.credentials)
 
 

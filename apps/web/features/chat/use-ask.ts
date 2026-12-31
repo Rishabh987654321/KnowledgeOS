@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api/client";
-import { chatPath, createConversation, messagesKey, type Message } from "./api";
+import { chatPath, createConversation, messagesKey, questionsLeftKey, type Message } from "./api";
 import { askQuestion, type ChatEvent, type Citation, type CitationStatus } from "./stream";
 
 /** The answer being written now. It gives way to the saved one as soon as that has loaded. */
@@ -110,11 +110,12 @@ export function useAsk(
           if (!started && !retryOf) onRefused(question);
         }
       }
+      void client.invalidateQueries({ queryKey: questionsLeftKey(slug) });
       if (conversationId.current && started) await settle(conversationId.current, clientId);
       running.current = null;
       setLive(null);
     },
-    [initialId, onCreated, onRefused, settle, slug],
+    [client, initialId, onCreated, onRefused, settle, slug],
   );
 
   return { live, problem, announcement, ask, stop: () => running.current?.abort() };

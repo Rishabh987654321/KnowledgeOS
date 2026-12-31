@@ -18,9 +18,10 @@ export const useSaveCollection = (slug: string) =>
     id
       ? api<Schemas["CollectionOut"]>(`/orgs/${slug}/collections/${id}`, "PATCH", body as Changes)
       : api<Schemas["CollectionOut"]>(`/orgs/${slug}/collections`, "POST", body),
+    ({ id }) => (id ? "Collection saved" : "Collection created"),
   );
 export const useDeleteCollection = (slug: string) =>
-  useOrgChange(slug, (id: string) => api<void>(`/orgs/${slug}/collections/${id}`, "DELETE"));
+  useOrgChange(slug, (id: string) => api<void>(`/orgs/${slug}/collections/${id}`, "DELETE"), "Collection deleted");
 
 export const useCollectionMembers = (slug: string, id: string) =>
   useQuery({
@@ -39,4 +40,5 @@ export const useSetAccess = (slug: string) =>
         ? api<void>(path, "PUT", { access_level: level })
         : api<void>(path, "DELETE");
     },
+    ({ level }) => (level ? "Access saved" : "Access removed"),
   );

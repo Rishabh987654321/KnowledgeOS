@@ -13,7 +13,7 @@ from conftest import alembic
 from knowledgeos_common.storage import version_prefix
 from knowledgeos_rag.embeddings import FakeEmbeddings
 from sqlalchemy import make_url
-from support import ROOT, Org, Person, client_for, create_test_app
+from support import ROOT, Org, Person, client_for, create_test_app, subject
 
 PSQL = ["docker", "compose", "exec", "-T", "db", "psql", "-U", "postgres", "-qAt"]
 FACT = "Employees receive twenty days of annual leave."
@@ -100,7 +100,7 @@ async def test_a_used_database_upgrades_without_losing_anything(old: dict[str, s
                 insert(
                     "users",
                     id=id_,
-                    auth_subject=f"subject-{role}@old.test",
+                    auth_subject=subject(f"{role}@old.test"),
                     email=f"{role}@old.test",
                 )
                 for role, id_ in people.items()

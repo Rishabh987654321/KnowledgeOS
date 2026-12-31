@@ -75,6 +75,24 @@ export interface paths {
         get: operations["me_api_v1_auth_me_get"];
         put?: never;
         post?: never;
+        /** Delete Account */
+        delete: operations["delete_account_api_v1_auth_me_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Deletion */
+        get: operations["preview_deletion_api_v1_auth_me_deletion_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -589,6 +607,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{slug}/conversations/{conversation_id}/messages/{message_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rate Answer */
+        put: operations["rate_answer_api_v1_orgs__slug__conversations__conversation_id__messages__message_id__feedback_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{slug}/conversations/{conversation_id}/messages/stream": {
         parameters: {
             query?: never;
@@ -615,6 +650,40 @@ export interface paths {
         };
         /** Get Dashboard */
         get: operations["get_dashboard_api_v1_orgs__slug__dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{slug}/questions-left": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Questions Left */
+        get: operations["get_questions_left_api_v1_orgs__slug__questions_left_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{slug}/suggested-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Suggested Questions */
+        get: operations["list_suggested_questions_api_v1_orgs__slug__suggested_questions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -666,6 +735,14 @@ export interface components {
          * @enum {string}
          */
         Access: "read" | "write" | "manage";
+        /** AccountDeleted */
+        AccountDeleted: {
+            /**
+             * Login Deleted
+             * @description False if only the data here could be deleted.
+             */
+            login_deleted: boolean;
+        };
         /** ActiveVersion */
         ActiveVersion: {
             /**
@@ -673,6 +750,13 @@ export interface components {
              * Format: uuid
              */
             version_id: string;
+        };
+        /** AnswersRated */
+        AnswersRated: {
+            /** Helpful */
+            helpful: number;
+            /** Not Helpful */
+            not_helpful: number;
         };
         /** AuditLogOut */
         AuditLogOut: {
@@ -876,6 +960,28 @@ export interface components {
          */
         DashboardOut: {
             documents: components["schemas"]["DocumentCounts"];
+            first_steps: components["schemas"]["FirstSteps"];
+        };
+        /**
+         * DeletionPlan
+         * @description What deleting the account does to each of the person's organizations.
+         */
+        DeletionPlan: {
+            /**
+             * Deleted
+             * @description Nobody else is in it, so it goes too.
+             */
+            deleted: components["schemas"]["WorkspaceOut"][];
+            /**
+             * Left
+             * @description Stays, with the documents uploaded to it.
+             */
+            left: components["schemas"]["WorkspaceOut"][];
+            /**
+             * Transfer First
+             * @description It has other people and no other owner. Nothing is deleted until it does.
+             */
+            transfer_first: components["schemas"]["WorkspaceOut"][];
         };
         /** DocumentCounts */
         DocumentCounts: {
@@ -963,6 +1069,34 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
+        };
+        /** Feedback */
+        Feedback: {
+            /**
+             * Value
+             * @description Null takes the rating back.
+             */
+            value: ("helpful" | "not_helpful") | null;
+        };
+        /**
+         * FirstSteps
+         * @description What this person can see to be done already.
+         */
+        FirstSteps: {
+            /** Collection */
+            collection: boolean;
+            /** Document */
+            document: boolean;
+            /**
+             * Question
+             * @description Asked by this person.
+             */
+            question: boolean;
+            /**
+             * Teammate
+             * @description Someone else is in the organization, or was invited.
+             */
+            teammate: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1175,6 +1309,8 @@ export interface components {
             created_at: string;
             /** Citations */
             citations: components["schemas"]["CitationOut"][];
+            /** Feedback */
+            feedback?: ("helpful" | "not_helpful") | null;
         };
         /** OrganizationCreate */
         OrganizationCreate: {
@@ -1304,6 +1440,24 @@ export interface components {
             /** Collection Ids */
             collection_ids?: string[] | null;
         };
+        /** QuestionsLeft */
+        QuestionsLeft: {
+            /**
+             * Left
+             * @description For you, now. Never more than your organization has left.
+             */
+            left: number;
+            /**
+             * Limit
+             * @description Per person and day.
+             */
+            limit: number;
+            /**
+             * Resets At
+             * Format: date-time
+             */
+            resets_at: string;
+        };
         /**
          * Reindex
          * @description The active version is being processed again, or that failed. It works all the same.
@@ -1375,6 +1529,11 @@ export interface components {
              * @description False when a newer version has replaced this one.
              */
             is_current: boolean;
+        };
+        /** Suggestion */
+        Suggestion: {
+            /** Question */
+            question: string;
         };
         /** UploadStart */
         UploadStart: {
@@ -1455,6 +1614,7 @@ export interface components {
             questions_per_person: number;
             /** Stored Bytes */
             stored_bytes: number;
+            answers_rated: components["schemas"]["AnswersRated"];
         };
         /** ValidationError */
         ValidationError: {
@@ -1614,6 +1774,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+        };
+    };
+    delete_account_api_v1_auth_me_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeleted"];
+                };
+            };
+        };
+    };
+    preview_deletion_api_v1_auth_me_deletion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionPlan"];
                 };
             };
         };
@@ -2747,6 +2947,8 @@ export interface operations {
     list_conversations_api_v1_orgs__slug__conversations_get: {
         parameters: {
             query?: {
+                /** @description Searches names and text. */
+                q?: string | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -2976,6 +3178,41 @@ export interface operations {
             };
         };
     };
+    rate_answer_api_v1_orgs__slug__conversations__conversation_id__messages__message_id__feedback_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+                message_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Feedback"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ask_question_api_v1_orgs__slug__conversations__conversation_id__messages_stream_post: {
         parameters: {
             query?: never;
@@ -3030,6 +3267,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_questions_left_api_v1_orgs__slug__questions_left_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionsLeft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_suggested_questions_api_v1_orgs__slug__suggested_questions_get: {
+        parameters: {
+            query?: {
+                collection_id?: string | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestion"][];
                 };
             };
             /** @description Validation Error */

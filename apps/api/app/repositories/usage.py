@@ -49,6 +49,18 @@ async def chats_today(session: AsyncSession, tenant_id: UUID, user_id: UUID) -> 
     return row[0], row[1]
 
 
+async def chats_today_everywhere(session: AsyncSession) -> int:
+    """Only looks. `count_chat` is the one that decides."""
+    found = await session.scalar(
+        select(ProviderDailyUsage.requests).where(
+            ProviderDailyUsage.provider == APP_CHATS["provider"],
+            ProviderDailyUsage.model == APP_CHATS["model"],
+            ProviderDailyUsage.day == TODAY,
+        )
+    )
+    return found or 0
+
+
 async def add_chat(session: AsyncSession, tenant_id: UUID, user_id: UUID) -> UUID:
     chat_id: UUID | None = await session.scalar(
         insert(UsageEvent)

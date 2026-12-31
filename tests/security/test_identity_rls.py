@@ -49,6 +49,8 @@ INSERTS = {
     "message_citations": "INSERT INTO message_citations (tenant_id, message_id, source_label,"
     " document_id, version_id, chunk_id, document_title)"
     " VALUES (:tenant, :tenant, 'S1', :tenant, :tenant, :tenant, 't')",
+    "answer_feedback": "INSERT INTO answer_feedback (tenant_id, message_id, user_id, value)"
+    " VALUES (:tenant, :tenant, :user, 'helpful')",
 }
 # Private to their author, so being in the right tenant isn't enough to see them.
 PRIVATE_TO_AUTHOR = ("conversations", "messages", "message_citations")
@@ -85,6 +87,7 @@ RIGHTS: dict[str, dict[str, set[str]]] = {
         "conversations": ALL,
         "messages": ALL,
         "message_citations": ALL,
+        "answer_feedback": ALL,
     },
     "knowledgeos_worker": {
         "ingestion_jobs": SU,
@@ -178,6 +181,56 @@ async def test_people_see_and_change_only_their_own_limits(
     with pytest.raises(ProgrammingError, match="row-level security"):
         async with tenant_session(factory, user_id=seed.user_b) as session:
             await session.execute(add, {"user": seed.user_a})
+
+
+async def test_a_colleague_counts_ratings_but_cannot_change_or_add_them(
+    app_engine: AsyncEngine, seed: Seed
+) -> None:
+    factory = create_session_factory(app_engine)
+    async with tenant_session(factory, tenant_id=seed.a, user_id=seed.user_b) as session:
+        assert len((await session.execute(text("SELECT * FROM answer_feedback"))).all()) == 1
+        for change in (
+            "UPDATE answer_feedback SET value = 'not_helpful'",
+            "DELETE FROM answer_feedback",
+        ):
+            changed: Any = await session.execute(text(change))
+            assert changed.rowcount == 0
+        await session.execute(text("SAVEPOINT before"))
+        with pytest.raises(ProgrammingError, match="row-level security"):
+            await session.execute(
+                text(INSERTS["answer_feedback"]), {"tenant": seed.a, "user": seed.user_b}
+            )
+        await session.execute(text("ROLLBACK TO before"))
+
+
+async def test_deleting_an_account_reaches_only_that_persons_rows(
+    app_engine: AsyncEngine, owner_engine: AsyncEngine, seed: Seed
+) -> None:
+    """Without a tenant, which is the only time these policies apply."""
+    async with tenant_session(create_session_factory(owner_engine), tenant_id=seed.b) as session:
+        await session.execute(
+            text("UPDATE invitations SET email = :email"), {"email": str(seed.user_a)}
+        )
+    factory = create_session_factory(app_engine)
+    counts = {}
+    for user in (seed.user_a, seed.user_b, None):
+        async with tenant_session(factory, user_id=user) as session:
+            for table in ("conversations", "invitations"):
+                rows = list(await session.scalars(text(f"SELECT tenant_id FROM {table}")))  # noqa: S608
+                counts[user, table] = rows
+    assert counts == {
+        (seed.user_a, "conversations"): [seed.a],
+        (seed.user_a, "invitations"): [seed.b],
+        (seed.user_b, "conversations"): [seed.b],
+        (seed.user_b, "invitations"): [],
+        (None, "conversations"): [],
+        (None, "invitations"): [],
+    }
+    # Inside another tenant, a person's own rows elsewhere stay out of reach.
+    async with tenant_session(factory, tenant_id=seed.b, user_id=seed.user_a) as session:
+        assert list(await session.scalars(text("SELECT id FROM conversations"))) == []
+        deleted: Any = await session.execute(text("DELETE FROM conversations"))
+        assert deleted.rowcount == 0
 
 
 def test_every_tenant_model_is_covered_here() -> None:

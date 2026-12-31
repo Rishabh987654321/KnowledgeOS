@@ -4,7 +4,7 @@ import { contentPolicy } from "@/lib/content-policy";
 import { serverEnv } from "@/lib/env";
 import { sessionCookieOptions } from "@/lib/supabase/options";
 
-const SIGNED_IN_ONLY = ["/org", "/onboarding", "/start", "/reset-password"];
+const SIGNED_IN_ONLY = ["/org", "/onboarding", "/start", "/reset-password", "/account"];
 
 /** Sets the content policy, refreshes the session before pages and API calls run, and sends signed-out people to log in. */
 export async function proxy(request: NextRequest) {

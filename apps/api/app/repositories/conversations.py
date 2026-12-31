@@ -6,6 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from knowledgeos_db.models import (
+    AnswerFeedback,
     Chunk,
     Collection,
     Conversation,
@@ -15,7 +16,8 @@ from knowledgeos_db.models import (
     MessageCitation,
     ParentSection,
 )
-from sqlalchemy import Row, and_, delete, func, select, text, tuple_, update
+from sqlalchemy import Row, and_, delete, func, or_, select, text, tuple_, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import PageRequest
@@ -40,7 +42,7 @@ async def create(session: AsyncSession, tenant_id: UUID, user_id: UUID) -> Conve
 
 
 async def list_mine(
-    session: AsyncSession, tenant_id: UUID, user_id: UUID, page: PageRequest
+    session: AsyncSession, tenant_id: UUID, user_id: UUID, page: PageRequest, search: str | None
 ) -> list[Conversation]:
     """Last used first. One without a question yet has no title and isn't listed."""
     query = (
@@ -49,6 +51,14 @@ async def list_mine(
         .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
         .limit(page.limit + 1)
     )
+    if search:
+        said = select(Message.conversation_id).where(
+            Message.tenant_id == tenant_id,
+            Message.conversation_id == Conversation.id,
+            Message.content.icontains(search, autoescape=True),
+        )
+        found = Conversation.title.icontains(search, autoescape=True)
+        query = query.where(or_(found, said.exists()))
     if page.after:
         query = query.where(tuple_(Conversation.updated_at, Conversation.id) < page.after)
     return list(await session.scalars(query))
@@ -236,6 +246,65 @@ async def earlier_questions(
         .limit(limit)
     )
     return list(found)[::-1]
+
+
+async def has_finished_answer(
+    session: AsyncSession, tenant_id: UUID, conversation_id: UUID, message_id: UUID
+) -> bool:
+    found = await session.scalar(
+        select(Message.id).where(
+            Message.tenant_id == tenant_id,
+            Message.conversation_id == conversation_id,
+            Message.id == message_id,
+            Message.role == "assistant",
+            Message.status == "complete",
+        )
+    )
+    return found is not None
+
+
+async def rate(
+    session: AsyncSession, tenant_id: UUID, user_id: UUID, message_id: UUID, value: str | None
+) -> None:
+    if value is None:
+        await session.execute(
+            delete(AnswerFeedback).where(
+                AnswerFeedback.tenant_id == tenant_id,
+                AnswerFeedback.message_id == message_id,
+                AnswerFeedback.user_id == user_id,
+            )
+        )
+        return
+    await session.execute(
+        insert(AnswerFeedback)
+        .values(tenant_id=tenant_id, message_id=message_id, user_id=user_id, value=value)
+        .on_conflict_do_update(
+            index_elements=[AnswerFeedback.tenant_id, AnswerFeedback.message_id],
+            set_={"value": value},
+        )
+    )
+
+
+async def ratings(
+    session: AsyncSession, tenant_id: UUID, user_id: UUID, message_ids: Sequence[UUID]
+) -> dict[UUID, str]:
+    rows = await session.execute(
+        select(AnswerFeedback.message_id, AnswerFeedback.value).where(
+            AnswerFeedback.tenant_id == tenant_id,
+            AnswerFeedback.user_id == user_id,
+            AnswerFeedback.message_id.in_(message_ids),
+        )
+    )
+    return {message_id: value for message_id, value in rows}
+
+
+async def has_asked(session: AsyncSession, tenant_id: UUID, user_id: UUID) -> bool:
+    found = await session.scalar(
+        select(Conversation.id)
+        .where(_mine(tenant_id, user_id), Conversation.title.is_not(None))
+        .limit(1)
+    )
+    return found is not None
 
 
 def _readable_documents(tenant_id: UUID, user_id: UUID) -> Any:

@@ -5,6 +5,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -26,6 +27,7 @@ FetchKeys = Callable[[], Awaitable[dict[str, Any]]]
 class Identity:
     subject: str
     email: str
+    issued_at: datetime | None = None
 
 
 class InvalidTokenError(Exception):
@@ -76,7 +78,12 @@ class TokenVerifier:
         subject, email = claims.get("sub"), claims.get("email")
         if not subject or not isinstance(email, str) or not email or claims.get("is_anonymous"):
             raise InvalidTokenError
-        return Identity(subject=subject, email=email.strip().lower())
+        issued_at = claims.get("iat")
+        return Identity(
+            subject=subject,
+            email=email.strip().lower(),
+            issued_at=datetime.fromtimestamp(issued_at, UTC) if issued_at else None,
+        )
 
     async def _key(self, key_id: str) -> jwt.PyJWK:
         if key_id not in self._keys or time.monotonic() - self._fetched_at > KEYS_FRESH_FOR:

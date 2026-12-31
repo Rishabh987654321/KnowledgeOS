@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { THEME_COOKIE, themeFrom } from "@/lib/theme";
+import { Toaster } from "@/components/toaster";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -20,7 +21,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${theme} ${geistSans.variable} ${geistMono.variable} antialiased`}>
       <body>
-        <Providers nonce={nonce}>{children}</Providers>
+        <Providers nonce={nonce}>
+          {children}
+          <Toaster />
+        </Providers>
       </body>
     </html>
   );

@@ -102,6 +102,13 @@ function handle(request, url, body) {
       if (body.password) current.password = body.password;
       return [200, publicUser(current)];
     }
+    // Like scripts/supabase_delete_account.sql: only ever the person whose token it is.
+    case "POST /rest/v1/rpc/delete_my_account": {
+      const current = bearer(request);
+      if (!current) return fail(401, "bad_jwt");
+      users.delete(current.email);
+      return [204, null];
+    }
     case "POST /logout":
       return [204, null];
   }

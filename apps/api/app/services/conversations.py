@@ -7,7 +7,7 @@ from app.core.dependencies import Workspace
 from app.core.errors import ApiError
 from app.core.pagination import Page, PageRequest, to_page
 from app.repositories import conversations
-from app.schemas.conversations import CitationOut, ConversationOut, MessageOut, SourceOut
+from app.schemas.conversations import CitationOut, ConversationOut, MessageOut, Rating, SourceOut
 from app.services.limits import Action, spend
 
 
@@ -27,9 +27,11 @@ async def create(workspace: Workspace, settings: ApiSettings) -> ConversationOut
     return ConversationOut.model_validate(created, from_attributes=True)
 
 
-async def list_mine(workspace: Workspace, page: PageRequest) -> Page[ConversationOut]:
+async def list_mine(
+    workspace: Workspace, page: PageRequest, search: str | None
+) -> Page[ConversationOut]:
     rows = await conversations.list_mine(
-        workspace.session, workspace.tenant_id, workspace.user.id, page
+        workspace.session, workspace.tenant_id, workspace.user.id, page, (search or "").strip()
     )
     return to_page(rows, page, item=ConversationOut, key=("updated_at", "id"))
 
@@ -63,6 +65,9 @@ async def messages(
     cited = await conversations.citations(
         workspace.session, workspace.tenant_id, workspace.user.id, [row.id for row in rows]
     )
+    rated = await conversations.ratings(
+        workspace.session, workspace.tenant_id, workspace.user.id, [row.id for row in rows]
+    )
     answering = await conversations.is_answering(
         workspace.session, workspace.tenant_id, conversation_id
     )
@@ -71,10 +76,20 @@ async def messages(
             row,
             [citation_out(*found) for found in cited if found[0].message_id == row.id],
             lost=row.status == "streaming" and not answering,
-        )
+        ).model_copy(update={"feedback": rated.get(row.id)})
         for row in rows
     ]
     return to_page(items, page, item=MessageOut, key=("created_at", "id"))
+
+
+async def rate(
+    workspace: Workspace, conversation_id: UUID, message_id: UUID, value: Rating | None
+) -> None:
+    await find(workspace, conversation_id)
+    session, tenant_id = workspace.session, workspace.tenant_id
+    if not await conversations.has_finished_answer(session, tenant_id, conversation_id, message_id):
+        raise ApiError(404, "answer_not_found", "Answer not found")
+    await conversations.rate(session, tenant_id, workspace.user.id, message_id, value)
 
 
 def message_out(message: Message, cited: list[CitationOut], *, lost: bool = False) -> MessageOut:

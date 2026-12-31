@@ -6,16 +6,18 @@ from typing import Any
 from uuid import UUID
 
 from knowledgeos_db.models import (
+    AnswerFeedback,
     AuditLog,
     Collection,
     Document,
     DocumentVersion,
+    Invitation,
     OrganizationMember,
     UsageEvent,
     User,
 )
 from knowledgeos_db.usage import TODAY
-from sqlalchemy import Date, Row, case, cast, func, select, tuple_
+from sqlalchemy import Date, Row, case, cast, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import PageRequest
@@ -48,6 +50,35 @@ async def usage_by_day(session: AsyncSession, tenant_id: UUID, since: date) -> S
             .group_by(day)
         )
     ).all()
+
+
+async def ratings(session: AsyncSession, tenant_id: UUID, since: date) -> dict[str, int]:
+    """Only how many. Chats stay private to the people who wrote them."""
+    values = await session.execute(
+        select(
+            func.count().filter(AnswerFeedback.value == "helpful").label("helpful"),
+            func.count().filter(AnswerFeedback.value == "not_helpful").label("not_helpful"),
+        ).where(
+            AnswerFeedback.tenant_id == tenant_id,
+            AnswerFeedback.created_at >= datetime.combine(since, time(), UTC),
+        )
+    )
+    return dict(values.one()._mapping)
+
+
+async def has_collection(session: AsyncSession, tenant_id: UUID, user_id: UUID) -> bool:
+    found = await session.scalar(
+        select(Collection.id).where(Collection.tenant_id == tenant_id, readable(user_id)).limit(1)
+    )
+    return found is not None
+
+
+async def has_teammate(session: AsyncSession, tenant_id: UUID, user_id: UUID) -> bool:
+    member = select(OrganizationMember.user_id).where(
+        OrganizationMember.tenant_id == tenant_id, OrganizationMember.user_id != user_id
+    )
+    invited = select(Invitation.id).where(Invitation.tenant_id == tenant_id)
+    return bool(await session.scalar(select(or_(member.exists(), invited.exists()))))
 
 
 async def stored_bytes(session: AsyncSession, tenant_id: UUID) -> int:

@@ -1,5 +1,6 @@
 "use client";
 
+import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { LoadError } from "@/components/list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatSize } from "@/features/documents/format";
@@ -49,6 +50,24 @@ export function UsagePage() {
             unit="token"
             days={usage.data.days.map((d) => ({ day: d.day, value: d.answer_tokens + d.search_tokens }))}
           />
+          <section aria-labelledby="ratings" className="rounded-xl border bg-surface p-4">
+            <h2 id="ratings" className="font-medium">
+              Answers rated
+            </h2>
+            <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
+              <span className="flex items-center gap-2">
+                <ThumbsUp aria-hidden size={16} strokeWidth={1.5} />
+                {usage.data.answers_rated.helpful.toLocaleString()} helpful
+              </span>
+              <span className="flex items-center gap-2">
+                <ThumbsDown aria-hidden size={16} strokeWidth={1.5} />
+                {usage.data.answers_rated.not_helpful.toLocaleString()} not helpful
+              </span>
+            </p>
+            <p className="mt-2 text-xs text-text-muted">
+              In the last 30 days. Chats are private, so you see how many and not which.
+            </p>
+          </section>
           <details className="rounded-xl border bg-surface">
             <summary className="cursor-pointer px-4 py-3 font-medium">Show as a table</summary>
             <div className="overflow-x-auto border-t">

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import httpx
 import jwt
@@ -31,12 +31,17 @@ def public_jwk(key: ec.EllipticCurvePrivateKey, key_id: str) -> dict[str, Any]:
     return {**jwk, "kid": key_id, "alg": "ES256", "use": "sig"}
 
 
+def subject(email: str) -> str:
+    """Says nothing about the person, like a real one."""
+    return str(uuid5(NAMESPACE_URL, email))
+
+
 def claims(email: str, **changes: Any) -> dict[str, Any]:
     now = int(time.time())
     return {
         "iss": ISSUER,
         "aud": AUDIENCE,
-        "sub": f"subject-{email}",
+        "sub": subject(email),
         "email": email,
         "iat": now,
         "exp": now + 3600,
@@ -59,10 +64,18 @@ class FakeIdentityProvider:
 
     def __init__(self) -> None:
         self.unconfirmed: set[str] = set()
+        self.deleted: list[str] = []
+        self.can_delete = True
 
     async def confirmed_email(self, access_token: str) -> str | None:
         email: str = jwt.decode(access_token, options={"verify_signature": False})["email"]
         return None if email in self.unconfirmed else email
+
+    async def delete_login(self, access_token: str) -> bool:
+        claims = jwt.decode(access_token, options={"verify_signature": False})
+        if self.can_delete:
+            self.deleted.append(claims["email"])
+        return self.can_delete
 
 
 TEST_BUCKET = "knowledgeos-test"

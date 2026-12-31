@@ -3,7 +3,7 @@
 import { History, SquarePen } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { controlSize, Field, FormError, SubmitButton } from "@/components/form";
 import { ListStates, LoadError } from "@/components/list";
@@ -15,12 +15,16 @@ import { useWorkspace } from "@/features/workspace/context";
 import { ApiError, messageOf } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { AnswerText, SourceCards } from "./answer";
-import { useConversation, useConversations, useMessages, useRemove, useRename, type Message } from "./api";
+import { AnswerActions } from "./answer-actions";
+import { useConversation, useConversations, useMessages, useQuestionsLeft, useRemove, useRename, type Message } from "./api";
 import { Composer } from "./composer";
 import { SourcePanel, type OpenSource } from "./source-panel";
+import { Suggestions } from "./suggestions";
 import { useAsk, type Live } from "./use-ask";
 import { failedAnswerText, problemText } from "./wording";
 import { workspacePath } from "@/lib/workspace-address";
+
+type Fresh = { count: number; id: string | null; opened: boolean };
 
 export function ChatPage() {
   const { slug } = useWorkspace().workspace;
@@ -28,17 +32,24 @@ export function ChatPage() {
   const pathname = usePathname();
   const id = pathname.split("/")[4] || null;
   // A new chat gets its address while its first answer is being written. Keeping its key then
-  // means that answer isn't thrown away.
-  const [fresh, setFresh] = useState<{ count: number; id: string | null }>({ count: 0, id: null });
-  const key = id === null || id === fresh.id ? `new-${fresh.count}` : id;
+  // means that answer isn't thrown away. Once that address has been open, an address without an ID
+  // is another new chat.
+  const [fresh, setFresh] = useState<Fresh>({ count: 0, id: null, opened: false });
+  if (id !== null && id === fresh.id && !fresh.opened) setFresh({ ...fresh, opened: true });
+  const count = fresh.count + (fresh.opened && id === null ? 1 : 0);
+  const key = id === null || id === fresh.id ? `new-${count}` : id;
 
   const startNew = () => {
-    setFresh(({ count }) => ({ count: count + 1, id: null }));
+    setFresh((last) => ({ count: last.count + 2, id: null, opened: false }));
     router.push(workspacePath(slug, "chat"));
   };
   const onCreated = useCallback(
     (created: string) => {
-      setFresh(({ count }) => ({ count, id: created }));
+      setFresh((last) => ({
+        count: last.count + (last.opened ? 1 : 0),
+        id: created,
+        opened: false,
+      }));
       window.history.replaceState(null, "", workspacePath(slug, `chat/${created}`));
     },
     [slug],
@@ -64,7 +75,9 @@ function ChatHistory({
   onNew: () => void;
   onNavigate?: () => void;
 }) {
-  const conversations = useConversations(slug);
+  const [search, setSearch] = useState("");
+  const q = useDeferredValue(search.trim());
+  const conversations = useConversations(slug, q);
   const items = conversations.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <nav aria-label="Chats" className="space-y-3">
@@ -78,9 +91,25 @@ function ChatHistory({
       >
         <SquarePen aria-hidden /> New chat
       </Button>
+      {(q || items.length > 0) && (
+        <input
+          type="search"
+          aria-label="Search your chats"
+          placeholder="Search your chats"
+          maxLength={100}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          className={cn(
+            controlSize,
+            "w-full rounded-lg border border-border-control bg-transparent px-3 outline-none placeholder:text-text-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+          )}
+        />
+      )}
       <ListStates label="chats" query={conversations}>
         {items.length === 0 ? (
-          <p className="px-3 text-text-muted">Your chats appear here. Only you can see them.</p>
+          <p className="px-3 text-text-muted">
+            {q ? "No chat has these words." : "Your chats appear here. Only you can see them."}
+          </p>
         ) : (
           <ul className="space-y-1">
             {items.map((item) => (
@@ -169,11 +198,19 @@ function ConversationView({
     );
   } else if (shown.length === 0 && !live) {
     body = (
-      <div className="space-y-2 pt-[15vh] text-center">
+      <div className="space-y-2 pt-[12vh] text-center">
         <h1 className="text-xl font-medium">Ask about your documents</h1>
         <p className="text-text-muted">
           Answers use only documents you can see, and link to the passages they came from.
         </p>
+        <Suggestions
+          slug={slug}
+          collectionId={collectionId}
+          onChoose={(question) => {
+            setText(question);
+            document.getElementById("question")?.focus();
+          }}
+        />
       </div>
     );
   } else {
@@ -196,6 +233,7 @@ function ConversationView({
             <SavedAnswer
               key={message.id}
               slug={slug}
+              chatId={id}
               message={message}
               onOpen={(sourceId) => setSource({ messageId: message.id, sourceId })}
               onRetry={message === last && !live ? () => retry(message) : undefined}
@@ -258,7 +296,7 @@ function ConversationView({
           />
         )}
         <p className="text-center text-xs text-text-muted">
-          Answers can be wrong. Open the sources to check them.
+          Answers can be wrong. Open the sources to check them. <QuestionsLeft slug={slug} />
         </p>
       </div>
       <p role="status" className="sr-only">
@@ -266,6 +304,20 @@ function ConversationView({
       </p>
       <SourcePanel slug={slug} conversationId={id} source={source} onClose={() => setSource(null)} />
     </section>
+  );
+}
+
+function QuestionsLeft({ slug }: { slug: string }) {
+  const { data } = useQuestionsLeft(slug);
+  if (!data) return null;
+  if (data.left === 0) {
+    const time = new Date(data.resets_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return <span className="text-danger">No questions left today. More are available at {time}.</span>;
+  }
+  return (
+    <span className={data.left <= 3 ? "text-text" : undefined}>
+      {data.left === 1 ? "1 question" : `${data.left} questions`} left today.
+    </span>
   );
 }
 
@@ -335,11 +387,13 @@ function AnswerNotices({
 
 function SavedAnswer({
   slug,
+  chatId,
   message,
   onOpen,
   onRetry,
 }: {
   slug: string;
+  chatId: string | null;
   message: Message;
   onOpen: (sourceId: string) => void;
   onRetry?: () => void;
@@ -355,6 +409,7 @@ function SavedAnswer({
         status={message.citation_status}
         cutShort={message.error_code === "answer_cut_short"}
       />
+      {status === "complete" && chatId && <AnswerActions slug={slug} chatId={chatId} message={message} />}
       {stopped && (
         <div className="flex flex-wrap items-center gap-3 text-text-muted">
           <p>
