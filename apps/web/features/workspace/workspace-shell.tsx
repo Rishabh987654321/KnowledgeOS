@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartNoAxesColumn, Check, ChevronsUpDown, FileText, LayoutDashboard, Library, LogOut, Menu, MessageSquare, Plus, Settings, Users } from "lucide-react";
+import { ChartNoAxesColumn, Check, CircleQuestionMark, ChevronsUpDown, FileText, LayoutDashboard, Library, LogOut, Menu, MessageSquare, Plus, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -102,6 +102,13 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <p className="truncate px-3 text-xs text-text-muted" title={me.email}>
           {me.email}
         </p>
+        <Link
+          href="/guide"
+          onClick={onNavigate}
+          className={cn(row, "text-text-muted transition-colors hover:bg-surface-active")}
+        >
+          <CircleQuestionMark {...icon} /> Guide
+        </Link>
         <form action={logOut}>
           <button className={cn(row, "text-text-muted transition-colors hover:bg-surface-active")}>
             <LogOut {...icon} /> Log out
