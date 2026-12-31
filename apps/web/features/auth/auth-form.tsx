@@ -9,11 +9,12 @@ type Props = {
   submit: string;
   askEmail?: boolean;
   password?: "current" | "new";
+  askCode?: boolean;
   next?: string;
   done?: ReactNode;
 };
 
-export function AuthForm({ action, submit, askEmail = true, password, next, done }: Props) {
+export function AuthForm({ action, submit, askEmail = true, password, askCode, next, done }: Props) {
   const [state, run, pending] = useActionState(action, {});
   if (state.done) {
     return (
@@ -44,6 +45,17 @@ export function AuthForm({ action, submit, askEmail = true, password, next, done
           autoComplete={`${password}-password`}
           hint={password === "new" ? "At least 10 characters" : undefined}
           minLength={password === "new" ? 10 : undefined}
+          required
+        />
+      )}
+      {askCode && (
+        <Field
+          id="code"
+          label="Invitation code"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          hint="From the person who told you about this demo"
           required
         />
       )}

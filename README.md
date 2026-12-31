@@ -2,7 +2,7 @@
 
 Organizations upload documents and ask questions. Answers come with citations you can check, and use only evidence the person asking is allowed to see.
 
-**Status:** phase 9 of 10 (quality and operations). Upload PDF, Word, Excel, text and Markdown files, then ask about them in AI Chat. Answers appear as they are written, with citations that open the passage they came from. See [docs/Phases.md](docs/Phases.md).
+**Status:** phase 10 of 10 (release as a free demo, by invitation). Upload PDF, Word, Excel, text and Markdown files, then ask about them in AI Chat. Answers appear as they are written, with citations that open the passage they came from. See [docs/Phases.md](docs/Phases.md).
 
 ## Run it
 
@@ -40,6 +40,7 @@ Ctrl-C stops the web app, API and worker. The database and file storage keep run
 | `make api-types` | Regenerate the web app's types after changing the API |
 | `make migrate` | Apply database migrations |
 | `make format` | Fix Python formatting |
+| `make hosted-roles`, `make hosted-migrate` | Prepare and update the database of the hosted demo |
 | `make cf-build` | Build the web app for Cloudflare Workers |
 
 Tests use a separate `knowledgeos_test` database and storage bucket, and need no network or keys.

@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { AUTH, DEMO } from "../playwright.config";
 import { createOrganization, newPerson, test, unique } from "./helpers";
 
 test("a visitor learns what it does, tries the example and can sign up", async ({ page }) => {
@@ -107,4 +108,22 @@ test("someone who asked for less motion gets the finished example at once", asyn
   const moving = () =>
     page.evaluate(() => document.getAnimations().filter((one) => one.playState === "running").length);
   await expect.poll(moving).toBe(0);
+});
+
+test("the hosted demo asks for a code before it lets anyone sign up", async ({ browser }) => {
+  const page = await (await browser.newContext({ baseURL: DEMO })).newPage();
+  await page.goto("/signup");
+  const email = `${unique("code")}@people.test`;
+  const attempt = async (code: string) => {
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("New password").fill("correct horse battery");
+    await page.getByLabel("Invitation code").fill(code);
+    await page.getByRole("button", { name: "Sign up" }).click();
+  };
+  await attempt("wrong-code-entirely");
+  await expect(page.getByRole("alert").filter({ hasText: "invitation code" })).toBeVisible();
+  const mail = await page.request.get(`${AUTH}/auth/v1/test/mail?email=${email}`);
+  expect((await mail.json()).link).toBeFalsy();
+  await attempt("e2e-sign-up-code");
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });

@@ -177,3 +177,27 @@ test("delete an account: hand over first, confirm with the password, and it is g
   await guest.page.getByRole("button", { name: "Delete account" }).click();
   await expect(guest.page.getByRole("dialog")).toContainText(`${org}: deleted with all its documents`);
 });
+
+test("only the messages scroll in a long chat, never the whole page", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { page } = await reader(browser);
+  await page.getByRole("link", { name: "AI Chat" }).click();
+  for (let count = 1; count <= 5; count++) {
+    await box(page).fill(`How much annual leave do employees receive? ${"Please explain. ".repeat(20)}`);
+    await box(page).press("Enter");
+    await expect(page.getByRole("button", { name: "Copy answer" })).toHaveCount(count);
+  }
+  for (const height of [720, 480]) {
+    await page.setViewportSize({ width: 1280, height });
+    await page.getByRole("button", { name: "Copy answer" }).last().hover();
+    for (let turn = 0; turn < 5; turn++) await page.mouse.wheel(0, 2000);
+    await page.waitForTimeout(300);
+    const size = await page.evaluate(() => ({
+      scrolled: window.scrollY,
+      tooTall: document.documentElement.scrollHeight - window.innerHeight,
+    }));
+    expect(size).toEqual({ scrolled: 0, tooTall: 0 });
+    await expect(box(page)).toBeInViewport({ ratio: 1 });
+    await expect(chats(page).getByRole("button", { name: "New chat" })).toBeInViewport({ ratio: 1 });
+  }
+});

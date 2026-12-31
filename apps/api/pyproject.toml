@@ -6,6 +6,7 @@ dependencies = [
     "knowledgeos-common",
     "knowledgeos-db",
     "knowledgeos-rag",
+    "knowledgeos-worker",
     "fastapi>=0.170",
     "uvicorn>=0.58",
     "alembic>=1.20",
@@ -24,3 +25,4 @@ packages = ["app"]
 knowledgeos-common = { workspace = true }
 knowledgeos-db = { workspace = true }
 knowledgeos-rag = { workspace = true }
+knowledgeos-worker = { workspace = true }

@@ -23,7 +23,7 @@ from knowledgeos_db.usage import add_provider_usage
 from knowledgeos_rag.blocks import DocumentError
 from knowledgeos_rag.chunking import Section, chunk_document
 from knowledgeos_rag.embeddings import EmbeddingProvider
-from knowledgeos_rag.sandbox import parse_safely
+from knowledgeos_rag.sandbox import MEMORY_BYTES, TIMEOUT_SECONDS, parse_safely
 from knowledgeos_rag.tokens import count_tokens
 from sqlalchemy import delete, exists, insert, select, update
 
@@ -38,6 +38,8 @@ class Tools:
     storage: Storage
     embeddings: EmbeddingProvider
     scanner: Scanner
+    parser_memory_bytes: int = MEMORY_BYTES
+    parser_timeout: float = TIMEOUT_SECONDS
 
 
 async def ingest(tools: Tools, job: Job) -> None:
@@ -74,7 +76,12 @@ async def ingest(tools: Tools, job: Job) -> None:
             raise DocumentError("malware_found")
 
     async with _stage(tools, job, "parse"):
-        parsed = await parse_safely(version.mime_type, content)
+        parsed = await parse_safely(
+            version.mime_type,
+            content,
+            timeout=tools.parser_timeout,
+            memory_bytes=tools.parser_memory_bytes,
+        )
         await tools.storage.write(
             normalized_key(job.tenant_id, job.document_id, job.version_id),
             json.dumps(parsed.to_json(), ensure_ascii=False).encode(),

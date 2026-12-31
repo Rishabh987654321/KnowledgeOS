@@ -63,15 +63,16 @@ class _Draft:
 
 
 def chunk_document(document: ParsedDocument) -> list[Section]:
-    sections = [
-        _section(draft.path, units)
-        for draft in _by_heading(document.blocks)
-        for units in _pack(_units(draft.blocks), SECTION_MAX, SECTION_MAX, overlap=0)
-    ]
+    sections: list[Section] = []
+    chunks = 0
+    for draft in _by_heading(document.blocks):
+        for units in _pack(_units(draft.blocks), SECTION_MAX, SECTION_MAX, overlap=0):
+            sections.append(_section(draft.path, units))
+            chunks += len(sections[-1].chunks)
+            if chunks > MAX_CHUNKS:  # checked on the way, because the rest could take minutes
+                raise DocumentError("document_too_long")
     if not sections:
         raise DocumentError("empty_document")
-    if sum(len(section.chunks) for section in sections) > MAX_CHUNKS:
-        raise DocumentError("document_too_long")
     return sections
 
 

@@ -56,7 +56,7 @@ export function ChatPage() {
   );
   return (
     <div className="flex h-full min-h-0">
-      <aside className="hidden w-60 shrink-0 overflow-y-auto border-r p-3 lg:block">
+      <aside className="relative hidden w-60 shrink-0 overflow-y-auto border-r p-3 lg:block">
         <ChatHistory slug={slug} current={id} onNew={startNew} />
       </aside>
       <ConversationView key={key} slug={slug} id={id} onNew={startNew} onCreated={onCreated} />
@@ -275,7 +275,8 @@ function ConversationView({
           </>
         )}
       </header>
-      <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
+      {/* Relative, or text hidden with sr-only inside it would make the whole page scroll. */}
+      <div ref={scroller} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[720px] space-y-6 px-4 py-6">{body}</div>
       </div>
       <div className="mx-auto w-full max-w-[720px] shrink-0 space-y-2 px-4 pb-4">

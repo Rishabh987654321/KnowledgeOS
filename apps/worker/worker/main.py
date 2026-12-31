@@ -33,6 +33,7 @@ logger = logging.getLogger("worker")
 UPLOAD_SWEEP_SECONDS = 600
 LOST_JOB_SWEEP_SECONDS = 60
 FILE_SWEEP_SECONDS = 6 * 3600
+RESTART_SECONDS = 30
 
 
 async def sweep(tools: Tools) -> None:
@@ -76,7 +77,14 @@ async def run(settings: WorkerSettings, stop: asyncio.Event) -> None:
         async with open_storage(settings) as storage, open_embeddings(settings) as embeddings:
             await check_embeddings(embeddings)
             sessions = create_session_factory(engine)
-            tools = Tools(sessions, storage, embeddings, create_scanner(settings))
+            tools = Tools(
+                sessions,
+                storage,
+                embeddings,
+                create_scanner(settings),
+                parser_memory_bytes=settings.parser_memory_mb * 1024 * 1024,
+                parser_timeout=settings.parser_timeout_seconds,
+            )
             queue = PostgresJobQueue(sessions)
             logger.info("worker started")
             tasks = [asyncio.create_task(sweep(tools))]
@@ -96,6 +104,17 @@ async def run(settings: WorkerSettings, stop: asyncio.Event) -> None:
         logger.info("worker stopped")
     finally:
         await engine.dispose()
+
+
+async def run_embedded(settings: WorkerSettings) -> None:
+    """Inside the API, for the free demo. Trouble here must not take the API down with it, so it
+    waits and starts again. Cancelling it hands unfinished jobs back."""
+    while True:
+        try:
+            await run(settings, asyncio.Event())
+        except Exception as exc:  # the text can hold addresses, so only its kind is logged
+            logger.error("worker stopped", extra={"error_type": type(exc).__name__})
+        await asyncio.sleep(RESTART_SECONDS)
 
 
 async def serve(settings: WorkerSettings) -> None:

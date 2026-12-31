@@ -40,6 +40,10 @@ const TOPICS: Topic[] = [
           <strong>If you are the first one,</strong> sign up, confirm your email address and create
           an organization. You become its owner.
         </p>
+        <p>
+          The online demo is by invitation, so signing up asks for a code. The person who told you
+          about the demo has it.
+        </p>
         <p>The dashboard opens first. It shows your documents by status and what needs attention.</p>
       </>
     ),

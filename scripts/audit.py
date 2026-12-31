@@ -34,7 +34,6 @@ APPROVED = {
     "certifi": "MPL-2.0",
     "lightningcss*": "MPL-2.0",
     "pathspec": "MPL-2.0",
-    "tqdm": "MPL-2.0",
     "@img/sharp-*": "LGPL-3.0-or-later",
 }
 

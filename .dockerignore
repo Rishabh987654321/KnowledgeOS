@@ -1,0 +1,11 @@
+# Only what the API image needs: nothing private can be copied in by accident.
+*
+!pyproject.toml
+!uv.lock
+!apps/api
+!apps/worker
+!packages
+!scripts/setup_tokenizer.py
+**/.env*
+**/__pycache__
+**/data

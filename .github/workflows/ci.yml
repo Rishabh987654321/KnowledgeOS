@@ -41,6 +41,17 @@ jobs:
       # Runs the normal production build, then packages it for Workers.
       - run: make cf-build
 
+  container:
+    name: Build the API container
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build --tag api .
+      # Without settings it must refuse to start and name what is missing.
+      - run: docker run --rm api 2>&1 | grep "DATABASE_URL is missing"
+
   packages:
     name: Package vulnerabilities and licences
     runs-on: ubuntu-latest

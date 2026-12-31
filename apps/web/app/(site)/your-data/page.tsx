@@ -33,7 +33,7 @@ const TOPICS: Topic[] = [
     content: (
       <>
         <p>
-          KnowledgeOS uses AI models that run at other companies. That is why you shouldn&apos;t
+          The online demo is hosted by other companies, and uses their AI models. That is why you shouldn&apos;t
           upload confidential documents to this demo.
         </p>
         <Services />

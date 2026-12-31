@@ -5,11 +5,13 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 from knowledgeos_common.logging import configure_logging
-from knowledgeos_common.settings import AppEnv, ConfigError, exit_config_error
+from knowledgeos_common.settings import AppEnv, ConfigError, exit_config_error, load_settings
 from knowledgeos_common.storage import open_storage
 from knowledgeos_common.tracing import configure_tracing, stop_tracing
 from knowledgeos_db import create_engine, create_session_factory
 from knowledgeos_rag.providers import open_providers
+from worker.config import WorkerSettings
+from worker.main import run_embedded
 
 from app.api.v1 import (
     account,
@@ -34,6 +36,7 @@ from app.services.chat import Chat, RunningAnswers
 def create_app(settings: ApiSettings | None = None) -> FastAPI:
     try:
         settings = settings or get_settings()
+        worker_settings = load_settings(WorkerSettings) if settings.embedded_worker else None
     except ConfigError as exc:
         exit_config_error(exc)
     configure_logging(settings.log_level)
@@ -49,8 +52,12 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
             running = RunningAnswers()
             asker = Asker(app.state.session_factory, providers, settings)
             app.state.chat = Chat(asker, running)
+            worker = asyncio.create_task(run_embedded(worker_settings)) if worker_settings else None
             yield
             await running.stop()  # before the database closes, so that they can be saved
+            if worker:
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
         await http.aclose()
         await engine.dispose()
         if settings.traces_url:

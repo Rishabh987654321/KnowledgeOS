@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { serverEnv } from "@/lib/env";
 import { createAuthClient } from "@/lib/supabase/server";
 import { explain, field, MIN_PASSWORD } from "./password";
+import { maySignUp } from "./signup-gate";
 
 export type FormState = { error?: string; done?: boolean; email?: string };
 
@@ -26,6 +27,9 @@ export async function logIn(_: FormState, form: FormData): Promise<FormState> {
 export async function signUp(_: FormState, form: FormData): Promise<FormState> {
   const email = field(form, "email").trim();
   const password = field(form, "password");
+  if (!maySignUp(field(form, "code"))) {
+    return { error: "That invitation code isn't right. Ask the person who invited you.", email };
+  }
   if (password.length < MIN_PASSWORD) {
     return { error: `Use at least ${MIN_PASSWORD} characters for your password.`, email };
   }

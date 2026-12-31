@@ -10,6 +10,7 @@ if (existsSync(`${root}/.env`)) process.loadEnvFile(`${root}/.env`);
 const WEB = "http://localhost:3100";
 const API = "http://localhost:8100";
 export const AUTH = "http://localhost:8110";
+export const DEMO = "http://localhost:3101";
 
 function testDatabase(name: string): string {
   const url = process.env[name];
@@ -27,6 +28,14 @@ const fakes = {
   GROQ_API_KEY: "not-a-key",
   CLOUDFLARE_ACCOUNT_ID: "not-an-account",
   CLOUDFLARE_API_TOKEN: "not-a-token",
+};
+
+const web = {
+  APP_URL: WEB,
+  API_INTERNAL_URL: API,
+  STORAGE_URL: "http://localhost:8333",
+  SUPABASE_URL: AUTH,
+  SUPABASE_PUBLISHABLE_KEY: "e2e",
 };
 
 const server = { reuseExistingServer: false, timeout: 120_000 };
@@ -79,13 +88,14 @@ export default defineConfig({
       ...server,
       command: "node_modules/.bin/next build && exec node_modules/.bin/next start --port 3100",
       url: WEB,
-      env: {
-        APP_URL: WEB,
-        API_INTERNAL_URL: API,
-        STORAGE_URL: "http://localhost:8333",
-        SUPABASE_URL: AUTH,
-        SUPABASE_PUBLISHABLE_KEY: "e2e",
-      },
+      env: web,
+    },
+    {
+      // The same build, set up like the hosted demo. Starts after the one above has built it.
+      ...server,
+      command: "exec node_modules/.bin/next start --port 3101",
+      url: DEMO,
+      env: { ...web, APP_URL: DEMO, SIGNUP_CODE: "e2e-sign-up-code" },
     },
   ],
 });

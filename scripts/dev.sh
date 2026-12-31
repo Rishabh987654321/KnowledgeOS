@@ -20,7 +20,7 @@ pids+=($!)
 # Pass only what the web app needs, not the database passwords.
 web_env=()
 while IFS= read -r line; do web_env+=("$line"); done \
-  < <(grep -E '^(APP_URL|API_INTERNAL_URL|SUPABASE_URL|SUPABASE_PUBLISHABLE_KEY|WORKSPACE_DOMAIN)=' .env
+  < <(grep -E '^(APP_URL|API_INTERNAL_URL|SUPABASE_URL|SUPABASE_PUBLISHABLE_KEY|WORKSPACE_DOMAIN|SIGNUP_CODE)=' .env
     sed -n 's/^S3_ENDPOINT_URL=/STORAGE_URL=/p' .env)
 (cd apps/web && exec env "${web_env[@]}" node_modules/.bin/next dev --port 3000) &
 pids+=($!)

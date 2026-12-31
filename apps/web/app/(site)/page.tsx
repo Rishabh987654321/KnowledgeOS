@@ -95,6 +95,10 @@ const PERMISSIONS: [string, number][] = [
 
 const QUESTIONS: [string, ReactNode][] = [
   [
+    "Can anyone sign up?",
+    "Not to the online demo. It is by invitation, because uploaded files are not checked for viruses yet. You need the code from the person who told you about it.",
+  ],
+  [
     "Can answers be wrong?",
     "Yes. An AI model writes them, and it can misread a passage, or the document itself can be out of date. That is why every answer shows its sources. Open them before you rely on an answer for something important.",
   ],
@@ -122,7 +126,7 @@ const QUESTIONS: [string, ReactNode][] = [
   ],
   [
     "How do I join my organization?",
-    "Ask an owner or admin for an invitation link, and sign up with the email address they invited. You don't need to create an organization yourself.",
+    "Ask an owner or admin for an invitation link and the sign-up code, and sign up with the email address they invited. You don't need to create an organization yourself.",
   ],
 ];
 

@@ -1,0 +1,56 @@
+# The free demo on Render: https://render.com/docs/blueprint-spec
+# Nothing deploys by itself. Values marked "sync: false" are typed into Render, never into git.
+services:
+  - type: web
+    name: knowledgeos-api
+    runtime: docker
+    plan: free
+    region: singapore # next to the database
+    healthCheckPath: /api/v1/health/live
+    autoDeployTrigger: "off"
+    envVars:
+      - { key: APP_ENV, value: demo }
+      - { key: EMBEDDED_WORKER, value: "true" }
+      # Measured for 512 MB and a tenth of a processor: see docs/Architecture.md
+      - { key: MAX_CONCURRENT_JOBS, value: "1" }
+      - { key: PARSER_MEMORY_MB, value: "200" }
+      - { key: PARSER_TIMEOUT_SECONDS, value: "300" }
+      - { key: SCANNER_PROVIDER, value: none }
+      - { key: EMBEDDING_PROVIDER, value: cloudflare }
+      - { key: RERANKER_PROVIDER, value: cloudflare }
+      - { key: LLM_PROVIDER, value: groq }
+      - { key: LLM_FALLBACK_PROVIDER, value: cloudflare }
+      - { key: S3_BUCKET, value: knowledgeos-documents }
+      - { key: DATABASE_URL, sync: false }
+      - { key: WORKER_DATABASE_URL, sync: false }
+      - { key: AUTH_ISSUER_URL, sync: false }
+      - { key: AUTH_JWKS_URL, sync: false }
+      - { key: SUPABASE_PUBLISHABLE_KEY, sync: false }
+      - { key: S3_ENDPOINT_URL, sync: false }
+      - { key: S3_ACCESS_KEY_ID, sync: false }
+      - { key: S3_SECRET_ACCESS_KEY, sync: false }
+      - { key: CLOUDFLARE_ACCOUNT_ID, sync: false }
+      - { key: CLOUDFLARE_API_TOKEN, sync: false }
+      - { key: GROQ_API_KEY, sync: false }
+
+  - type: web
+    name: knowledgeos-web
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: apps/web
+    # The build needs its own tools, which npm leaves out when NODE_ENV is production.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node_modules/.bin/next start
+    healthCheckPath: /login
+    autoDeployTrigger: "off"
+    envVars:
+      - { key: NODE_VERSION, value: "26" }
+      - { key: NEXT_TELEMETRY_DISABLED, value: "1" }
+      - { key: APP_URL, sync: false }
+      - { key: API_INTERNAL_URL, sync: false }
+      - { key: STORAGE_URL, sync: false }
+      - { key: SUPABASE_URL, sync: false }
+      - { key: SUPABASE_PUBLISHABLE_KEY, sync: false }
+      # Testers need it to sign up. At least 12 characters. Without it nobody can.
+      - { key: SIGNUP_CODE, sync: false }

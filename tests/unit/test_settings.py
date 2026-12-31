@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -115,3 +116,25 @@ def test_answer_models_must_be_usable(
     with pytest.raises(ConfigError, match=problem) as error:
         load_settings(ApiSettings)
     assert "hunter2" not in str(error.value)
+
+
+def test_the_files_for_hosting_name_every_setting_they_need(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A setting that is missing from render.yaml would only show up when deploying."""
+    blueprint = (Path(__file__).resolve().parents[2] / "render.yaml").read_text()
+    api, _ = blueprint.split("name: knowledgeos-web")
+    given = dict(re.findall(r'key: (\w+), value: "?([^" }]+)', api))
+    asked = re.findall(r"key: (\w+), sync: false", api)
+    for name in {*NAMES, *AUTH, "WORKER_DATABASE_URL"}:
+        monkeypatch.delenv(name, raising=False)
+    for name in asked:
+        monkeypatch.setenv(name, URL if name.endswith("DATABASE_URL") else "https://hosted.test")
+    for name, value in given.items():
+        monkeypatch.setenv(name, value)
+    settings = load_settings(ApiSettings)
+    assert settings.app_env is AppEnv.demo
+    assert settings.embedded_worker
+    assert load_settings(WorkerSettings).parser_memory_mb < 300  # of the server's 512
+    # Whoever adds a secret here must not write it into the file.
+    assert not {name for name in given if name.endswith(("_KEY", "_TOKEN", "_URL"))}

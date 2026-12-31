@@ -111,8 +111,9 @@ def api_settings(database_url: str) -> ApiSettings:
     )
 
 
-def create_test_app(database_url: str) -> FastAPI:
-    app = create_app(api_settings(database_url))
+def create_test_app(database_url: str, *, embedded_worker: bool = False) -> FastAPI:
+    settings = api_settings(database_url)
+    app = create_app(settings.model_copy(update={"embedded_worker": embedded_worker}))
     app.state.token_verifier = TokenVerifier(local_keys, issuer=ISSUER, audience=AUDIENCE)
     app.state.identity_provider = FakeIdentityProvider()
     return app
