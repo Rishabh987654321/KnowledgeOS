@@ -93,7 +93,7 @@ function Content({ slug, conversationId, messageId, sourceId }: OpenSource & { s
       )}
       <p className="p-4 leading-[1.6] break-words whitespace-pre-wrap">
         {before}
-        <mark ref={showPassage} className="rounded-sm bg-evidence/20 text-text">
+        <mark ref={showPassage} className="passage">
           {passage}
         </mark>
         {after}

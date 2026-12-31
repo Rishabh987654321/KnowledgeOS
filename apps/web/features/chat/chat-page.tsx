@@ -292,7 +292,7 @@ function useStickToEnd(content: string) {
 
 function QuestionText({ children }: { children: string }) {
   return (
-    <div className="border-t pt-6 first:border-0 first:pt-0">
+    <div className="rise border-t pt-6 first:border-0 first:pt-0">
       <p className="text-xs text-text-muted">You</p>
       <h2 className="text-base font-medium break-words whitespace-pre-wrap">{children}</h2>
     </div>
@@ -397,7 +397,7 @@ function LiveAnswer({
         {text ? (
           <AnswerText text={text} citations={finished?.citations} onOpen={onOpen} />
         ) : (
-          <p className="animate-pulse text-text-muted">{STAGES[live.stage]}</p>
+          <p className="shimmer w-fit">{STAGES[live.stage]}</p>
         )}
         {finished && finished.citations.length > 0 && (
           <SourceCards text={text} citations={finished.citations} onOpen={onOpen} />

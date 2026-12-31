@@ -12,7 +12,7 @@ export function Centered({
   children?: ReactNode;
 }) {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 px-4 py-12 in-data-site:min-h-0 in-data-site:flex-1">
+    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 px-4 py-12 in-data-site:min-h-0 in-data-site:flex-1 rise">
       <Link href="/" className="text-text-muted hover:text-text in-data-site:hidden">
         KnowledgeOS
       </Link>

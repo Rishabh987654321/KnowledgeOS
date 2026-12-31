@@ -19,7 +19,7 @@ export function Meter({
       <meter aria-label={label} min={0} max={limit} value={used} className="sr-only" />
       <div aria-hidden className="h-1.5 rounded-full bg-surface-active">
         <div
-          className={full ? "h-full rounded-full bg-danger" : "h-full rounded-full bg-text"}
+          className={full ? "grow-x h-full rounded-full bg-danger" : "grow-x h-full rounded-full bg-text"}
           style={{ width: `${Math.min((used / limit) * 100, 100)}%` }}
         />
       </div>

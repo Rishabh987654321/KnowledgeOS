@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { citationPlugin, numberSources, pageText } from "./citations";
@@ -80,11 +80,11 @@ export function SourceCards({
   );
   return (
     <ul aria-label="Sources" className="grid gap-2 sm:grid-cols-2">
-      {ordered.map((source) => {
+      {ordered.map((source, index) => {
         const number = numbers.get(source.source_id);
         const place = [source.heading, pageText(source.page_start, source.page_end)];
         return (
-          <li key={source.source_id}>
+          <li key={source.source_id} className="rise" style={{ "--i": index } as CSSProperties}>
             {source.available ? (
               <button
                 type="button"

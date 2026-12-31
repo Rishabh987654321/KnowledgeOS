@@ -21,7 +21,7 @@ function Count({ value, href, children }: { value: number; href: string; childre
   return (
     <Link
       href={href}
-      className="space-y-1 rounded-xl border bg-surface p-4 transition-colors hover:bg-surface-active"
+      className="space-y-1 rounded-xl border bg-surface p-4 transition hover:-translate-y-0.5 hover:border-border-control hover:bg-surface-active"
     >
       <span className="block text-xl font-medium tabular-nums">{value.toLocaleString()}</span>
       {children}
@@ -157,7 +157,7 @@ export function DashboardPage() {
               <StatusLabel status="ready" />
             </Count>
             <Count value={waiting} href={documents}>
-              <StatusLabel status="processing" />
+              <StatusLabel status="processing" still={waiting === 0} />
             </Count>
             <Count value={counts.failed} href={`${documents}?status=failed`}>
               <StatusLabel status="failed" />

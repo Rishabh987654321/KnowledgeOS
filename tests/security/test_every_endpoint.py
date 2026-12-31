@@ -95,7 +95,7 @@ PERSONAL = {
     ("GET", "/slugs/{slug}/availability"),
     ("POST", "/invitations/accept"),
 }
-PUBLIC = {("GET", "/health/live"), ("GET", "/health/ready")}
+PUBLIC = {("GET", "/health/live"), ("GET", "/health/ready"), ("POST", "/contact")}
 # Admins manage who may open a private collection, without opening it themselves (docs/Api.md).
 ADMIN_LETS_IN = "/collections/{collection_id}/members"
 

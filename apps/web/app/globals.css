@@ -2,37 +2,40 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Dark is the default. Put class="light" on <html> for the light theme. */
-@custom-variant dark (&:not(:where(.light, .light *)));
+/* Dark is the default. The class on <html> is dark, light or system (lib/theme.ts). */
+@custom-variant dark {
+  &:not(:where(.light, .light *, .system, .system *)) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(.system, .system *) {
+      @slot;
+    }
+  }
+}
 
-/* Tokens from docs/Design.md */
+/* Tokens from docs/Design.md: light, then dark */
 :root {
   color-scheme: dark;
-  --background: #0a0a0a;
-  --surface: #121212;
-  --surface-active: #222222;
-  --border: #2a2a2a;
-  --border-control: #6b6b6b;
-  --text: #f2f2f2;
-  --text-muted: #a3a3a3;
-  --evidence: #e8b84a;
-  --success: #5cc98b;
-  --danger: #f2777a;
+  --background: light-dark(#ffffff, #0a0a0a);
+  --surface: light-dark(#fafafa, #121212);
+  --surface-active: light-dark(#efefef, #222222);
+  --border: light-dark(#e2e2e2, #2a2a2a);
+  --border-control: light-dark(#8a8a8a, #6b6b6b);
+  --text: light-dark(#141414, #f2f2f2);
+  --text-muted: light-dark(#5c5c5c, #a3a3a3);
+  --evidence: light-dark(#8a5a00, #e8b84a);
+  --success: light-dark(#1b7a48, #5cc98b);
+  --danger: light-dark(#b3261e, #f2777a);
   --radius: 8px;
 }
 
 .light {
   color-scheme: light;
-  --background: #ffffff;
-  --surface: #fafafa;
-  --surface-active: #efefef;
-  --border: #e2e2e2;
-  --border-control: #8a8a8a;
-  --text: #141414;
-  --text-muted: #5c5c5c;
-  --evidence: #8a5a00;
-  --success: #1b7a48;
-  --danger: #b3261e;
+}
+
+.system {
+  color-scheme: light dark;
 }
 
 @theme inline {
@@ -128,10 +131,135 @@
   }
 }
 
+/* Motion. It shows what changed or where an answer comes from. All of it stops below for people who
+   ask their device for less. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 12px));
+  }
+}
+@keyframes slide {
+  from {
+    transform: translateY(56px);
+  }
+}
+@keyframes sweep {
+  from {
+    background-size: 0% 100%;
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+@layer components {
+  /* Comes in from just below. Set --i to let several follow each other. */
+  .rise {
+    animation: rise 500ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 80ms);
+  }
+  /* What a page of the app is made of, each time it appears. */
+  .page > * {
+    --rise: 6px;
+    animation: rise 220ms ease-out backwards;
+  }
+  /* The marker is drawn along the passage an answer came from. */
+  .passage {
+    border-radius: 2px;
+    background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 0 / 100% 100%;
+    color: inherit;
+    --mark: light-dark(#fbe3a1, #e8b84a38);
+    animation: sweep 700ms ease-out 150ms backwards;
+  }
+  .grow-x {
+    transform-origin: left;
+    animation: grow-x 600ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+  .grow-y {
+    transform-origin: bottom;
+    animation: grow-y 500ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 12ms);
+  }
+  /* Work in progress, as light passing over the words. */
+  .shimmer {
+    background: linear-gradient(100deg, var(--text-muted) 40%, var(--text) 50%, var(--text-muted) 60%) 0 0 /
+      200% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 1.8s linear infinite;
+  }
+  /* A sheet of dots behind the headline. They light up around the pointer. */
+  .dots {
+    background-image: radial-gradient(circle, var(--border-control) 1px, transparent 1.5px);
+    background-size: 24px 24px;
+    mask-image: radial-gradient(60rem 30rem at 85% 0%, rgb(0 0 0 / 45%), transparent 70%);
+  }
+  .dots-lit {
+    background-image: radial-gradient(circle, var(--text) 1px, transparent 1.5px);
+    background-size: 24px 24px;
+    mask-image: radial-gradient(14rem at var(--x, -20rem) var(--y, -20rem), black, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Follows the scroll position, so nothing waits for a script. Elsewhere it is simply there. */
+  @supports (animation-timeline: view()) {
+    /* Only moves. Fading would leave text faint for as long as someone stops there. */
+    .reveal {
+      animation: slide linear both;
+      animation-timeline: view();
+      animation-range: entry 0px entry 240px;
+    }
+    .draw {
+      transform-origin: left;
+      animation: grow-x linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 45%;
+    }
+  }
+  @supports (interpolate-size: allow-keywords) {
+    details {
+      interpolate-size: allow-keywords;
+    }
+    details::details-content {
+      block-size: 0;
+      overflow: clip;
+      transition:
+        block-size 220ms ease-out,
+        content-visibility 220ms allow-discrete;
+    }
+    details[open]::details-content {
+      block-size: auto;
+    }
+  }
+}
+
+/* Changing the theme fades the whole page. */
+::view-transition-group(root) {
+  animation-duration: 250ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
+    animation-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

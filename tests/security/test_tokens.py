@@ -82,11 +82,15 @@ async def test_bad_tokens_are_401(api: httpx.AsyncClient, bad: str) -> None:
     assert response.json()["error"]["code"] == "unauthenticated"
 
 
-async def test_every_route_except_health_needs_a_token(api: httpx.AsyncClient) -> None:
+# Named one by one, so that a new route can't become public by accident.
+PUBLIC = {"/api/v1/health/live", "/api/v1/health/ready", "/api/v1/contact"}
+
+
+async def test_every_route_except_the_public_ones_needs_a_token(api: httpx.AsyncClient) -> None:
     schema = (await api.get("http://test/api/v1/openapi.json")).json()
     checked = 0
     for path, methods in schema["paths"].items():
-        if path.startswith("/api/v1/health/"):
+        if path in PUBLIC:
             continue
         for method in methods:
             url = "http://test" + path.replace("{", "").replace("}", "")

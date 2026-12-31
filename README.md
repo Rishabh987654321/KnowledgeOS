@@ -31,6 +31,7 @@ Ctrl-C stops the web app, API and worker. The database and file storage keep run
 | `make dev-traces` | Like `make dev`, and shows where the time goes at http://localhost:16686 |
 | `make load` | 60 people at once, with made-up models |
 | `make backup` | Save the database and all documents in `backups/`. Keep it private |
+| `make messages` | Read messages from the contact form. `DELETE=<id>` removes one |
 | `make restore FROM=... DATABASE=... BUCKET=...` | Restore a backup into a new database and bucket |
 | `make audit` | Known vulnerabilities and licences of every package. Asks osv.dev |
 | `make test-e2e` | Browser tests, with their own servers and a fake login service |

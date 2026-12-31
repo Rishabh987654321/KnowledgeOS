@@ -104,7 +104,7 @@ async def clean_database(owner_engine: AsyncEngine) -> AsyncIterator[None]:
     yield
     async with owner_engine.begin() as connection:
         await connection.execute(
-            text("TRUNCATE users, organizations, provider_daily_usage CASCADE"),
+            text("TRUNCATE users, organizations, provider_daily_usage, contact_messages CASCADE"),
         )
 
 

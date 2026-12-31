@@ -28,6 +28,8 @@ class ApiSettings(StorageSettings, ScannerSettings, AnswerSettings):
     max_uploads_per_user_hour: int = Field(default=30, ge=0)
     max_retries_per_user_hour: int = Field(default=30, ge=0)
     max_conversations_per_user_hour: int = Field(default=60, ge=0)
+    max_contact_messages_per_address_day: int = Field(default=3, ge=0)
+    max_contact_messages_per_hour: int = Field(default=20, ge=0)
 
     @model_validator(mode="after")
     def hosted_services_use_https(self) -> Self:

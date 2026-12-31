@@ -365,6 +365,21 @@ class RateLimit(Base):
     count: Mapped[int] = mapped_column(server_default="1")
 
 
+class ContactMessage(Base):
+    """From the public contact form. RLS lets only the owner in: the app adds a message through
+    the function add_contact_message() and can't read any."""
+
+    __tablename__ = "contact_messages"
+    __table_args__ = (Index("contact_messages_created_at_idx", "created_at"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    name: Mapped[str] = mapped_column(Text)
+    email: Mapped[str] = mapped_column(Text)
+    topic: Mapped[str] = mapped_column(Text)
+    message: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+
+
 class Conversation(Base):
     """Visible only to its author, even to an owner."""
 

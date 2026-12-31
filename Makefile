@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup services migrate dev dev-traces api-types lint format types ask eval eval-answers eval-experiments eval-injection load backup restore audit test test-py test-web test-e2e build check cf-build
+.PHONY: help setup services migrate dev dev-traces api-types lint format types ask eval eval-answers eval-experiments eval-injection load backup restore messages audit test test-py test-web test-e2e build check cf-build
 
 PY := .venv/bin
 WEB := npm --prefix apps/web
@@ -71,6 +71,9 @@ backup: services ## Save the database and all documents in backups/. Keep it pri
 
 restore: services ## Into a new database and bucket: make restore FROM=backups/... DATABASE=... BUCKET=...
 	$(PY)/python scripts/backup.py restore "$(FROM)" --database "$(DATABASE)" --bucket "$(BUCKET)"
+
+messages: services ## Read messages from the contact form. DELETE=<id> removes one
+	@$(PY)/python scripts/messages.py $(if $(DELETE),--delete $(DELETE))
 
 audit: ## Known vulnerabilities and licences of every package. Asks osv.dev
 	$(PY)/python scripts/audit.py

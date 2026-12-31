@@ -23,6 +23,10 @@ export default async function SignupPage({ searchParams }: PageProps<"/signup">)
             : "Open the link we sent to confirm your address. If you already have an account, log in instead."
         }
       />
+      <p className="text-xs text-text-muted">
+        By signing up you agree to the <TextLink href="/terms">terms of use</TextLink>. The{" "}
+        <TextLink href="/privacy">privacy notice</TextLink> says what happens to your data.
+      </p>
       <p className="text-text-muted">
         Already have an account?{" "}
         <TextLink href={invited ? "/login?next=/invite" : "/login"}>Log in</TextLink>

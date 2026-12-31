@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Providers } from "@/app/providers";
+import { ThemeMenu } from "@/components/theme-menu";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -109,6 +110,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         >
           <CircleQuestionMark {...icon} /> Guide
         </Link>
+        <ThemeMenu wide />
         <form action={logOut}>
           <button className={cn(row, "text-text-muted transition-colors hover:bg-surface-active")}>
             <LogOut {...icon} /> Log out
@@ -154,7 +156,7 @@ export function WorkspaceShell({
         </header>
         <main
           className={
-            fullHeight ? "min-h-0 flex-1" : "mx-auto w-full max-w-4xl space-y-8 px-4 py-8"
+            fullHeight ? "min-h-0 flex-1" : "page mx-auto w-full max-w-4xl space-y-8 px-4 py-8"
           }
         >
           <Providers>{children}</Providers>

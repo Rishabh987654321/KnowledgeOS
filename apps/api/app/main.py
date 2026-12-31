@@ -14,6 +14,7 @@ from knowledgeos_rag.providers import open_providers
 from app.api.v1 import (
     account,
     collections,
+    contact,
     conversations,
     documents,
     health,
@@ -81,6 +82,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     register_error_handlers(app)
     for router in (
         health.router,
+        contact.router,
         account.router,
         workspace.router,
         collections.router,

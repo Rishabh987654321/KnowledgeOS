@@ -11,12 +11,17 @@ const STAGES: Record<Stage, string> = {
   index: "saving",
 };
 
-export function StatusLabel({ status, stage }: { status: Status; stage?: Stage | null }) {
+export function StatusLabel({ status, stage, still }: { status: Status; stage?: Stage | null; still?: boolean }) {
   const { label: name, icon: Icon, tone } = STATUSES[status];
   const label = stage ? `${name}: ${STAGES[stage]}` : name;
   return (
     <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap", tone)}>
-      <Icon size={16} strokeWidth={1.5} aria-hidden /> {label}
+      <Icon
+        size={16}
+        strokeWidth={1.5}
+        aria-hidden
+        className={status === "processing" && !still ? "animate-spin" : undefined}
+      /> {label}
     </span>
   );
 }

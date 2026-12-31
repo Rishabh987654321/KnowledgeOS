@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 const dayName = (day: string) =>
@@ -42,8 +42,8 @@ export function DailyBars({
             >
               {value > 0 && (
                 <div
-                  className={cn("w-full rounded-t-sm", active === index ? "bg-text" : "bg-text-muted")}
-                  style={{ height: `${Math.max((value / highest) * 100, 2)}%` }}
+                  className={cn("grow-y w-full rounded-t-sm transition-colors", active === index ? "bg-text" : "bg-text-muted")}
+                  style={{ height: `${Math.max((value / highest) * 100, 2)}%`, "--i": index } as CSSProperties}
                 />
               )}
             </div>
